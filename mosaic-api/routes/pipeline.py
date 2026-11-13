@@ -14,8 +14,10 @@ Nothing here writes to the ledger. Preview only.
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import policy_copilot
 from fastapi import APIRouter, HTTPException, Request
@@ -335,3 +337,80 @@ async def copilot_draft(body: CopilotDraftRequest, request: Request) -> dict[str
     return await policy_copilot.draft(
         request.app.state.settings, body.instruction, body.base_profile
     )
+
+
+def _mask_key(key: str) -> str:
+    if not key:
+        return ""
+    if len(key) <= 8:
+        return "••••"
+    return f"{key[:4]}••••{key[-4:]}"
+
+
+def _llm_config_payload(settings: Any) -> dict[str, Any]:
+    key = getattr(settings, "meta_model_api_key", "") or ""
+    return {
+        "mock_mode": bool(getattr(settings, "use_mock_muse", True)),
+        "base_url": getattr(settings, "meta_model_api_base_url", "") or "",
+        "model": getattr(settings, "muse_model_id", "") or "",
+        "has_api_key": bool(key),
+        "api_key_masked": _mask_key(key),
+    }
+
+
+class LlmConfigRequest(BaseModel):
+    mock_mode: bool = Field(default=True)
+    api_key: str | None = Field(default=None)
+    base_url: str = Field(default="")
+    model: str = Field(default="")
+
+
+@router.get("/api/v1/llm/config")
+def get_llm_config(request: Request) -> dict[str, Any]:
+    """Return the active LLM configuration with the API key masked."""
+    return _llm_config_payload(request.app.state.settings)
+
+
+@router.post("/api/v1/llm/config")
+def update_llm_config(body: LlmConfigRequest, request: Request) -> dict[str, Any]:
+    """Update the runtime LLM provider (API key, base URL, model, mock mode)."""
+    current = request.app.state.settings
+    base_url = body.base_url.strip() or current.meta_model_api_base_url
+    model = body.model.strip()
+    api_key = current.meta_model_api_key if body.api_key is None else body.api_key.strip()
+    if body.api_key == "" and current.meta_model_api_key:
+        # Empty input in UI preserves existing key unless switching to mock or explicitly clearing
+        api_key = current.meta_model_api_key
+
+    if base_url:
+        parts = urlsplit(base_url)
+        is_local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
+        if not parts.netloc or (
+            parts.scheme != "https" and not (parts.scheme == "http" and is_local)
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="base_url must be an absolute https URL (or http://localhost)",
+            )
+
+    if not body.mock_mode:
+        missing = [
+            name
+            for name, val in (("api_key", api_key), ("base_url", base_url), ("model", model))
+            if not val
+        ]
+        if missing:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Live LLM mode requires: {', '.join(missing)}",
+            )
+
+    updated = dataclasses.replace(
+        current,
+        use_mock_muse=body.mock_mode,
+        meta_model_api_key=api_key,
+        meta_model_api_base_url=base_url,
+        muse_model_id=model,
+    )
+    request.app.state.settings = updated
+    return _llm_config_payload(updated)

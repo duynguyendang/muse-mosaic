@@ -52,6 +52,11 @@
       from { opacity: 0; transform: translateY(8px); }
       to { opacity: 1; transform: translateY(0); }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-ping, .animate-pulse, .flow-line, .skeleton, .toast-enter {
+        animation: none !important;
+      }
+    }
   </style>
 </head>
 <body class="bg-slate-canvas text-text-primary min-h-screen flex flex-col font-body-md text-body-md antialiased selection:bg-primary selection:text-on-primary">
@@ -85,8 +90,9 @@
 <option value="retail_balanced">Enterprise Commercial (Retail Balanced)</option>
 <option value="analytical_mesh">Analytical Mesh (Multi-Valued)</option>
 </select>
-<button id="muse-open" type="button" aria-haspopup="dialog" aria-controls="muse-dialog" title="Where the model helped the last build: grouping and taxonomy" class="px-3.5 py-1 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-code-sm text-code-sm font-semibold whitespace-nowrap cursor-pointer shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">📈 Muse Impact</button>
-<button id="copilot-open" type="button" aria-haspopup="dialog" aria-controls="copilot-dialog" title="Describe a policy change in English; the engine validates the draft" class="px-3.5 py-1 rounded-full bg-primary hover:bg-primary-container text-on-primary font-code-sm text-code-sm font-semibold whitespace-nowrap cursor-pointer shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">✨ Policy Copilot</button>
+<button id="muse-open" type="button" aria-haspopup="dialog" aria-controls="muse-dialog" title="Where the model helped the last build: grouping and taxonomy" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-code-sm text-code-sm font-semibold whitespace-nowrap cursor-pointer shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><span class="material-symbols-outlined text-[15px] text-secondary" aria-hidden="true">analytics</span><span>Muse Impact</span></button>
+<button id="copilot-open" type="button" aria-haspopup="dialog" aria-controls="copilot-dialog" title="Describe a policy change in English; the engine validates the draft" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-primary hover:bg-primary-container text-on-primary font-code-sm text-code-sm font-semibold whitespace-nowrap cursor-pointer shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><span class="material-symbols-outlined text-[15px]" aria-hidden="true">auto_awesome</span><span>Policy Copilot</span></button>
+<button id="llm-open" type="button" aria-haspopup="dialog" aria-controls="llm-dialog" title="Configure LLM provider: API key, base URL, and model name" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-code-sm text-code-sm font-semibold whitespace-nowrap cursor-pointer shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><span class="material-symbols-outlined text-[15px] text-primary" aria-hidden="true">tune</span><span>LLM Config</span></button>
 <div id="autonomy-pill" class="flex items-center space-x-1.5 max-w-[calc(100vw-3.5rem)] min-w-0 px-2.5 py-1 rounded-full bg-status-verified-surface border border-status-verified-border text-status-verified-deep font-code-sm text-code-sm font-semibold whitespace-nowrap">
 <span id="autonomy-dot" class="w-2 h-2 shrink-0 rounded-full bg-status-verified animate-pulse"></span>
 <span id="autonomy-text" class="min-w-0 truncate">100% Autonomous Fixpoint · 0 Stewards Required</span>
@@ -95,7 +101,7 @@
 </div>
 <!-- Macro Phase Navigation Tabs (From Shared Components: Datalog Derivation Active) -->
 <div class="w-full flex items-center justify-between gap-4">
-<nav class="hidden xl:flex items-center space-x-space-xl">
+<nav class="hidden md:flex items-center space-x-space-xl">
 <!-- Shards are managed, not merely counted: this opens the dataset modal
      (view / select / upload). It is an action, so it never carries the
      scroll-spy active state. -->
@@ -148,14 +154,14 @@
 </div>
 <div class="mt-space-sm pt-space-xs border-t border-border-subtle flex items-center justify-between text-text-muted font-caption-micro text-caption-micro">
 <span>Splink Fellegi-Sunter</span>
-<span class="font-code-sm text-code-sm text-status-verified font-medium">Auto-Partitioned</span>
+<span class="font-code-sm text-code-sm text-status-verified-deep font-medium">Auto-Partitioned</span>
 </div>
 </div>
 <!-- Metric 3: Autonomously Published Goldens -->
 <div class="bg-surface-panel p-space-lg rounded-xl border border-status-verified-border bg-gradient-to-b from-white to-status-verified-surface/30 shadow-sm flex flex-col justify-between relative overflow-hidden">
 <div class="flex items-center justify-between text-status-verified-deep mb-space-sm">
 <span class="font-label-md text-label-md uppercase tracking-wider font-bold">Certified Goldens</span>
-<span class="material-symbols-outlined text-[18px] text-status-verified" style="font-variation-settings: 'FILL' 1;">verified</span>
+<span class="material-symbols-outlined text-[18px] text-status-verified-deep" style="font-variation-settings: 'FILL' 1;">verified</span>
 </div>
 <div class="flex items-baseline space-x-2">
 <span id="kpi-goldens" class="font-headline-xl text-headline-xl font-extrabold tracking-tight text-status-verified-deep">163</span>
@@ -170,14 +176,14 @@
 <div class="bg-surface-panel p-space-lg rounded-xl border border-border-subtle shadow-sm flex flex-col justify-between">
 <div class="flex items-center justify-between text-text-muted mb-space-sm">
 <span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Policy Auto-Quarantine</span>
-<span class="material-symbols-outlined text-[16px] text-status-warning">gavel</span>
+<span class="material-symbols-outlined text-[16px] text-status-warning-deep">gavel</span>
 </div>
 <div class="flex items-baseline space-x-2">
 <span id="kpi-quarantine" class="font-headline-xl text-headline-xl font-bold tracking-tight text-status-warning-deep">7</span>
 <span id="kpi-quarantine-sub" class="font-caption-micro text-caption-micro text-text-muted">disputed (4.1%)</span>
 </div>
 <div class="mt-space-sm pt-space-xs border-t border-border-subtle flex items-center justify-between text-text-muted font-caption-micro text-caption-micro">
-<span class="text-status-warning font-medium">Auto-Frozen Safety Guard</span>
+<span class="text-status-warning-deep font-medium">Auto-Frozen Safety Guard</span>
 <span id="kpi-quarantine-foot" class="font-code-sm text-code-sm">0 review needed</span>
 </div>
 </div>
@@ -200,15 +206,15 @@
 <div class="bg-surface-panel p-space-lg rounded-xl border border-border-subtle bg-slate-50/50 shadow-sm flex flex-col justify-between">
 <div class="flex items-center justify-between text-text-muted mb-space-sm">
 <span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Human Stewards Required</span>
-<span class="material-symbols-outlined text-[16px] text-status-verified">verified_user</span>
+<span class="material-symbols-outlined text-[16px] text-status-verified-deep">verified_user</span>
 </div>
 <div class="flex items-baseline space-x-2">
 <span id="kpi-stewards" class="font-headline-xl text-headline-xl font-extrabold tracking-tight text-text-primary">0</span>
-<span id="kpi-stewards-sub" class="font-label-md text-label-md text-status-verified font-bold">100% Autonomous</span>
+<span id="kpi-stewards-sub" class="font-label-md text-label-md text-status-verified-deep font-bold">100% Autonomous</span>
 </div>
 <div class="mt-space-sm pt-space-xs border-t border-border-subtle flex items-center justify-between text-text-muted font-caption-micro text-caption-micro">
 <span>Manual tickets</span>
-<span id="kpi-stewards-foot" class="font-code-sm text-code-sm text-status-verified font-bold">0.00 hours</span>
+<span id="kpi-stewards-foot" class="font-code-sm text-code-sm text-status-verified-deep font-bold">0.00 hours</span>
 </div>
 </div>
 </section>
@@ -258,21 +264,21 @@
 <span class="w-2 h-2 rounded-full bg-source-sap"></span>
 <span>SAP ERP (720)</span>
 </span>
-<span class="text-status-verified font-bold">100% Ingested</span>
+<span class="text-status-verified-deep font-bold">100% Ingested</span>
 </div>
 <div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between">
 <span class="flex items-center space-x-1.5">
 <span class="w-2 h-2 rounded-full bg-source-salesforce"></span>
 <span>Salesforce (1,142)</span>
 </span>
-<span class="text-status-verified font-bold">100% Ingested</span>
+<span class="text-status-verified-deep font-bold">100% Ingested</span>
 </div>
 <div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between">
 <span class="flex items-center space-x-1.5">
 <span class="w-2 h-2 rounded-full bg-source-ciam"></span>
 <span>CIAM Auth0 (692)</span>
 </span>
-<span class="text-status-verified font-bold">100% Ingested</span>
+<span class="text-status-verified-deep font-bold">100% Ingested</span>
 </div>
 </div>
 <div class="mt-space-md pt-space-xs border-t border-border-subtle flex items-center justify-between text-caption-micro text-text-muted">
@@ -331,14 +337,14 @@
 <div id="stage3-rules" class="space-y-space-xs mt-2 flex-1 justify-start overflow-y-auto max-h-[320px] pt-1 pr-0.5">
 <div class="p-1.5 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between gap-2">
 <span class="text-text-body leading-tight">Rule R1: SAP Authority</span>
-<span class="text-status-verified font-bold whitespace-nowrap">Subsumes CRM</span>
+<span class="text-status-verified-deep font-bold whitespace-nowrap">Subsumes CRM</span>
 </div>
 <div class="p-1.5 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between gap-2">
 <span class="text-text-body leading-tight">Rule L1: Transitive Path</span>
-<span class="text-status-verified font-bold whitespace-nowrap">F1 → F5 Proved</span>
+<span class="text-status-verified-deep font-bold whitespace-nowrap">F1 → F5 Proved</span>
 </div>
 <div class="p-1.5 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between gap-2">
-<span class="text-status-warning font-medium leading-tight">Rule R2: Dispute Guard</span>
+<span class="text-status-warning-deep font-medium leading-tight">Rule R2: Dispute Guard</span>
 <span id="stage3-r2" class="text-status-warning-deep font-bold whitespace-nowrap">7 Auto-Frozen</span>
 </div>
 </div>
@@ -370,11 +376,11 @@
 </div>
 <div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between">
 <span>Hardware Enclave</span>
-<span class="text-status-verified font-bold">SHA-256 Merkle</span>
+<span class="text-status-verified-deep font-bold">SHA-256 Merkle</span>
 </div>
 <div class="p-2 rounded bg-surface-panel border border-status-verified-border bg-status-verified-surface/40 text-caption-micro font-code-sm flex items-center justify-between">
 <span class="text-status-verified-deep font-bold">Human Touch Needed</span>
-<span id="stage4-human" class="text-status-verified font-extrabold">0.0% (Zero)</span>
+<span id="stage4-human" class="text-status-verified-deep font-extrabold">0.0% (Zero)</span>
 </div>
 </div>
 <div class="mt-space-md pt-space-xs border-t border-border-subtle flex items-center justify-between text-caption-micro text-text-muted">
@@ -385,7 +391,7 @@
 <!-- Stage 5: Downstream Agent Safe Hand-off -->
 <div id="stage-05" class="flex flex-col bg-surface-panel rounded-lg border-2 border-status-verified-border p-space-md relative group shadow-sm transition-all duration-300">
 <div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-status-verified uppercase">Stage 05</span>
+<span class="font-caption-micro text-caption-micro font-bold text-status-verified-deep uppercase">Stage 05</span>
 <span id="stage5-badge" class="px-1.5 py-0.5 rounded bg-status-verified text-on-primary font-code-sm text-code-sm font-bold">163 Goldens</span>
 </div>
 <h3 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">Autonomous Agent Dispatch</h3>
@@ -395,27 +401,27 @@
 <div id="stage5-rows" class="space-y-space-xs mt-auto">
 <div class="p-2 rounded bg-status-verified-surface border border-status-verified-border text-caption-micro font-code-sm flex items-center justify-between">
 <span class="text-status-verified-deep font-medium">OTP Authentication Hub</span>
-<span class="text-status-verified font-bold">Direct Push</span>
+<span class="text-status-verified-deep font-bold">Direct Push</span>
 </div>
 <div class="p-2 rounded bg-status-verified-surface border border-status-verified-border text-caption-micro font-code-sm flex items-center justify-between">
 <span class="text-status-verified-deep font-medium">Fraud Detection Pipeline</span>
-<span class="text-status-verified font-bold">Stream Active</span>
+<span class="text-status-verified-deep font-bold">Stream Active</span>
 </div>
 <div class="p-2 rounded bg-status-warning-surface border border-status-warning-border text-caption-micro font-code-sm flex items-center justify-between">
 <span class="text-status-warning-deep font-medium">Dispute Guard (7)</span>
-<span class="text-status-warning font-bold">STOP_SIGNAL</span>
+<span class="text-status-warning-deep font-bold">STOP_SIGNAL</span>
 </div>
 </div>
 <div class="mt-space-md pt-space-xs border-t border-border-subtle flex items-center justify-between text-caption-micro text-text-muted">
 <span>Total End-to-End</span>
-<span id="stage5-total" class="font-code-sm text-code-sm font-bold text-status-verified">14.2ms Total</span>
+<span id="stage5-total" class="font-code-sm text-code-sm font-bold text-status-verified-deep">14.2ms Total</span>
 </div>
 </div>
 </div>
 <!-- Live Stream Diagnostics Bar -->
 <div class="p-space-md rounded-lg bg-slate-canvas border border-border-subtle flex flex-wrap items-center justify-between gap-y-2 text-caption-micro font-code-sm">
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-<span id="diag-stream" class="flex items-center space-x-1.5 text-status-verified font-semibold">
+<span id="diag-stream" class="flex items-center space-x-1.5 text-status-verified-deep font-semibold">
 <span class="w-2 h-2 rounded-full bg-status-verified animate-ping"></span>
 <span>CONTINUOUS FIXPOINT STREAM: HEALTHY</span>
 </span>
@@ -459,7 +465,7 @@
 <div id="inv1-clause" class="text-primary font-mono text-[11px] leading-tight break-all">
             golden(ID, Att, Val) :- sap(ID, Att, Val), verified(Val).
           </div>
-<div id="inv1-proof" class="text-status-verified font-caption-micro font-semibold pt-1">
+<div id="inv1-proof" class="text-status-verified-deep font-caption-micro font-semibold pt-1">
             ✓ 2,108 claims automatically resolved
           </div>
 </div>
@@ -468,8 +474,8 @@
 <div class="bg-surface-panel rounded-xl border border-border-subtle p-space-lg shadow-sm flex flex-col justify-between hover:border-border-strong transition-all duration-150">
 <div>
 <div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-status-warning uppercase">Invariant 02</span>
-<span class="material-symbols-outlined text-[18px] text-status-warning">crisis_alert</span>
+<span class="font-caption-micro text-caption-micro font-bold text-status-warning-deep uppercase">Invariant 02</span>
+<span class="material-symbols-outlined text-[18px] text-status-warning-deep">crisis_alert</span>
 </div>
 <h4 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">
             Circuit Breaker Auto-Quarantine
@@ -507,7 +513,7 @@
 <div id="inv3-clause" class="text-secondary font-mono text-[11px] leading-tight break-all">
             path(X, Z) :- path(X, Y), step(Y, Z), valid_lineage(X, Z).
           </div>
-<div id="inv3-proof" class="text-status-verified font-caption-micro font-semibold pt-1">
+<div id="inv3-proof" class="text-status-verified-deep font-caption-micro font-semibold pt-1">
             ✓ 170 entities proved to fixpoint
           </div>
 </div>
@@ -516,8 +522,8 @@
 <div class="bg-surface-panel rounded-xl border border-border-subtle p-space-lg shadow-sm flex flex-col justify-between hover:border-border-strong transition-all duration-150">
 <div>
 <div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-status-verified uppercase">Invariant 04</span>
-<span class="material-symbols-outlined text-[18px] text-status-verified">verified</span>
+<span class="font-caption-micro text-caption-micro font-bold text-status-verified-deep uppercase">Invariant 04</span>
+<span class="material-symbols-outlined text-[18px] text-status-verified-deep">verified</span>
 </div>
 <h4 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">
             Cryptographic Immutability
@@ -531,7 +537,7 @@
 <div id="inv4-root" class="text-status-verified-deep font-mono text-[11px] leading-tight truncate">
             Root: e3b0c44298fc1c149afbf4c8996fb92427ae...
           </div>
-<div id="inv4-proof" class="text-status-verified font-caption-micro font-semibold pt-1">
+<div id="inv4-proof" class="text-status-verified-deep font-caption-micro font-semibold pt-1">
             ✓ 100% BCBS 239 compliant export
           </div>
 </div>
@@ -550,7 +556,7 @@
 </div>
 <div class="flex items-center space-x-2">
 <span id="dispatch-live-dot" class="w-2.5 h-2.5 rounded-full bg-status-verified animate-pulse"></span>
-<span id="dispatch-live-label" class="font-code-sm text-code-sm text-status-verified font-bold uppercase tracking-wider">
+<span id="dispatch-live-label" class="font-code-sm text-code-sm text-status-verified-deep font-bold uppercase tracking-wider">
             Realtime Socket: Dispatched
           </span>
 </div>
@@ -561,7 +567,7 @@
 <div class="p-space-md rounded-lg bg-surface-muted border border-border-subtle flex flex-col justify-between space-y-space-md">
 <div class="flex items-start justify-between">
 <div class="flex items-center space-x-space-sm">
-<div class="w-8 h-8 rounded bg-status-verified-surface text-status-verified flex items-center justify-center border border-status-verified-border">
+<div class="w-8 h-8 rounded bg-status-verified-surface text-status-verified-deep flex items-center justify-center border border-status-verified-border">
 <span class="material-symbols-outlined text-[18px]">sms</span>
 </div>
 <div>
@@ -586,7 +592,7 @@
 </div>
 </div>
 <div id="dispatch-otp-detail" class="hidden p-2 rounded bg-surface-panel border border-border-subtle font-code-sm text-code-sm text-text-body whitespace-pre-wrap break-words"></div>
-<button id="btn-otp-specs" class="w-full py-1.5 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150">
+<button id="btn-otp-specs" class="w-full py-1.5 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
             View Live Stream Specs
           </button>
 </div>
@@ -607,14 +613,14 @@
 <div class="font-code-sm text-code-sm text-text-body space-y-1">
 <div class="flex justify-between text-caption-micro text-text-muted">
 <span>Lineage Verification:</span>
-<span id="dispatch-bcbs-lineage" class="text-status-verified font-bold">100% Monotonic Proof</span>
+<span id="dispatch-bcbs-lineage" class="text-status-verified-deep font-bold">100% Monotonic Proof</span>
 </div>
 <div class="flex justify-between text-caption-micro text-text-muted">
 <span>Dispute Audit:</span>
 <span id="dispatch-bcbs-audit" class="text-text-primary font-bold">7 Auto-Documented</span>
 </div>
 </div>
-<button id="btn-bcbs-export" title="Downloads the audit manifest: health, dataset summary, steward queue, recent jobs" class="w-full py-1.5 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150">
+<button id="btn-bcbs-export" title="Downloads the audit manifest: health, dataset summary, steward queue, recent jobs" class="w-full py-1.5 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
             Export BCBS Dossier (Audit Manifest)
           </button>
 </div>
@@ -639,10 +645,10 @@
 </div>
 <div class="flex justify-between text-caption-micro text-text-muted">
 <span>Zero-Touch Proofs:</span>
-<span id="dispatch-graph-proofs" class="text-status-verified font-bold">Full Derivation Attached</span>
+<span id="dispatch-graph-proofs" class="text-status-verified-deep font-bold">Full Derivation Attached</span>
 </div>
 </div>
-<button id="btn-graph-push" class="w-full py-1.5 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150">
+<button id="btn-graph-push" class="w-full py-1.5 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
             Export Goldens (.jsonld)
           </button>
 </div>
@@ -653,7 +659,7 @@
           Muse Mosaic Autonomous Execution Engine · Release Candidate MVP · Kaggle 360 Benchmark Pass
         </div>
 <div class="font-medium text-text-body mt-1 sm:mt-0">
-          Deterministic Proof Verification: <span id="footer-verification" class="text-status-verified font-bold">COMPLETE</span> · <span id="footer-interventions">Zero Human Interventions Recorded</span>
+          Deterministic Proof Verification: <span id="footer-verification" class="text-status-verified-deep font-bold">COMPLETE</span> · <span id="footer-interventions">Zero Human Interventions Recorded</span>
         </div>
 </div>
 </section>
@@ -752,7 +758,7 @@
 <div class="p-space-md space-y-space-md overflow-y-auto" style="max-height:88vh">
 <div class="flex items-center justify-between">
 <h2 id="muse-title" class="font-headline-sm text-headline-sm font-bold text-text-primary">Muse impact</h2>
-<button type="button" id="muse-close" class="text-text-muted hover:text-text-primary" aria-label="Close">✕</button>
+<button type="button" id="muse-close" class="p-1 rounded-md hover:bg-surface-muted text-text-muted hover:text-text-primary transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" aria-label="Close"><span class="material-symbols-outlined text-[18px]">close</span></button>
 </div>
 <p id="muse-sub" class="font-body-sm text-body-sm text-text-muted"></p>
 <section class="space-y-space-sm">
@@ -773,19 +779,61 @@
 <form method="dialog" id="copilot-form" class="p-space-md space-y-space-sm">
 <div class="flex items-center justify-between">
 <h2 id="copilot-title" class="font-headline-sm text-headline-sm font-bold text-text-primary">Policy Copilot</h2>
-<button type="button" id="copilot-close" class="text-text-muted hover:text-text-primary" aria-label="Close">✕</button>
+<button type="button" id="copilot-close" class="p-1 rounded-md hover:bg-surface-muted text-text-muted hover:text-text-primary transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" aria-label="Close"><span class="material-symbols-outlined text-[18px]">close</span></button>
 </div>
 <p class="font-body-sm text-body-sm text-text-muted">Describe a change in English. The proposer may only set a source's trust tier (1&ndash;3) or mark an attribute multivalued. Anything else is refused. The Datalog engine decides whether the draft is valid; nothing is applied.</p>
 <label for="copilot-text" class="sr-only">Instruction</label>
-<textarea id="copilot-text" rows="3" maxlength="500" class="w-full rounded border border-border-strong bg-surface-muted p-2 font-code-sm text-code-sm" placeholder="e.g. Treat crm as tier 3"></textarea>
+<textarea id="copilot-text" rows="3" maxlength="500" class="w-full rounded-lg border border-border-strong bg-surface-muted p-2 font-code-sm text-code-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" placeholder="e.g. Treat crm as tier 3"></textarea>
 <div class="flex items-center justify-between">
 <span id="copilot-base" class="font-code-sm text-code-sm text-text-muted"></span>
-<button type="button" id="copilot-run" class="px-3 py-1 rounded bg-primary text-on-primary font-code-sm text-code-sm font-bold">Draft</button>
+<button type="button" id="copilot-run" class="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-code-sm text-code-sm font-bold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.99]">Draft</button>
 </div>
 <div id="copilot-result" class="hidden space-y-1 font-code-sm text-code-sm" aria-live="polite">
 <div id="copilot-status" class="font-bold"></div>
 <div id="copilot-message" class="text-text-body"></div>
 <pre id="copilot-diff" class="hidden overflow-x-auto rounded bg-surface-muted border border-border-subtle p-2 text-text-body"></pre>
+</div>
+</form>
+</dialog>
+
+<!-- LLM Provider Configuration: runtime API key, base URL, model name -->
+<dialog id="llm-dialog" aria-labelledby="llm-title" class="w-full max-w-2xl rounded-xl border border-border-subtle bg-surface-panel p-0 shadow-[0_24px_64px_rgba(15,23,42,0.28)] backdrop:bg-black/40">
+<form method="dialog" id="llm-form" class="p-space-md space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[18px]" aria-hidden="true">tune</span>
+<h2 id="llm-title" class="font-headline-sm text-headline-sm font-bold text-text-primary">LLM Provider Settings</h2>
+</div>
+<button type="button" id="llm-close" class="p-1 rounded-md hover:bg-surface-muted text-text-muted hover:text-text-primary transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" aria-label="Close"><span class="material-symbols-outlined text-[18px]">close</span></button>
+</div>
+<p class="font-body-sm text-body-sm text-text-muted">Configure any OpenAI-compatible endpoint (<span class="font-code-sm text-code-sm">LLM_BASE_URL</span>, <span class="font-code-sm text-code-sm">LLM_MODEL</span>, <span class="font-code-sm text-code-sm">LLM_API_KEY</span>). Keys stay on the server and are never returned to the browser.</p>
+<label class="flex items-start gap-2 p-space-sm rounded-lg bg-surface-muted border border-border-subtle cursor-pointer">
+<input id="llm-mock-mode" type="checkbox" class="mt-0.5 rounded border-border-strong text-primary focus:ring-primary"/>
+<span>
+<span class="block font-label-lg text-label-lg text-text-primary">Deterministic Mock Mode (<span class="font-code-sm text-code-sm">LLM_MOCK_MODE=true</span>)</span>
+<span class="block font-caption-micro text-caption-micro text-text-muted">Uncheck to route proposer and Policy Copilot calls to your live LLM endpoint.</span>
+</span>
+</label>
+<div class="space-y-space-sm">
+<label class="block">
+<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Base URL</span>
+<input id="llm-base-url" type="url" placeholder="https://api.openai.com/v1" class="mt-1 w-full h-9 px-2.5 rounded-lg border border-border-strong bg-surface-panel font-code-sm text-code-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"/>
+</label>
+<label class="block">
+<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Model Name</span>
+<input id="llm-model" type="text" placeholder="e.g. gpt-4o-mini, claude-3-5-sonnet-20241022, llama3.1" class="mt-1 w-full h-9 px-2.5 rounded-lg border border-border-strong bg-surface-panel font-code-sm text-code-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"/>
+</label>
+<label class="block">
+<span class="flex items-center justify-between">
+<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">API Key</span>
+<span id="llm-key-hint" class="font-code-sm text-code-sm text-text-muted"></span>
+</span>
+<input id="llm-api-key" type="password" autocomplete="off" placeholder="sk-... (leave blank to keep existing key)" class="mt-1 w-full h-9 px-2.5 rounded-lg border border-border-strong bg-surface-panel font-code-sm text-code-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"/>
+</label>
+</div>
+<div id="llm-error" class="hidden p-space-sm rounded-md bg-status-error-surface border border-status-error-border text-status-error-deep font-code-sm text-code-sm whitespace-pre-wrap break-words"></div>
+<div class="flex items-center justify-end gap-2 pt-1">
+<button type="button" id="llm-save" class="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.99]">Save &amp; Apply</button>
 </div>
 </form>
 </dialog>

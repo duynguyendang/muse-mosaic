@@ -231,6 +231,13 @@ class Settings:
         def get(name: str) -> str:
             return source.get(name, "").strip()
 
+        def get_any(*names: str) -> str:
+            for name in names:
+                val = get(name)
+                if val:
+                    return val
+            return ""
+
         trust_engine_url = get("TRUST_ENGINE_URL") or "http://127.0.0.1:8080/derive"
         parts = urlsplit(trust_engine_url)
         if parts.scheme not in {"http", "https"} or not parts.netloc:
@@ -238,13 +245,17 @@ class Settings:
                 "TRUST_ENGINE_URL must be an absolute http(s) URL, " f"got {trust_engine_url!r}"
             )
 
-        muse_base_url = get("META_MODEL_API_BASE_URL") or "https://api.meta.ai/v1"
+        llm_base_url = (
+            get_any("LLM_BASE_URL", "OPENAI_BASE_URL", "META_MODEL_API_BASE_URL")
+            or "https://api.openai.com/v1"
+        )
+        llm_mock_raw = get_any("LLM_MOCK_MODE", "USE_MOCK_MUSE") or "true"
 
         return cls(
-            use_mock_muse=_parse_bool(get("USE_MOCK_MUSE") or "true", "USE_MOCK_MUSE"),
-            meta_model_api_key=get("META_MODEL_API_KEY"),
-            meta_model_api_base_url=muse_base_url,
-            muse_model_id=get("MUSE_MODEL_ID"),
+            use_mock_muse=_parse_bool(llm_mock_raw, "LLM_MOCK_MODE"),
+            meta_model_api_key=get_any("LLM_API_KEY", "OPENAI_API_KEY", "META_MODEL_API_KEY"),
+            meta_model_api_base_url=llm_base_url,
+            muse_model_id=get_any("LLM_MODEL", "OPENAI_MODEL", "MUSE_MODEL_ID"),
             wonder_model_id=get("WONDER_MODEL_ID"),
             splink_enabled=_parse_bool(get("SPLINK_ENABLED") or "true", "SPLINK_ENABLED"),
             matching_service_url=get("MATCHING_ENGINE_URL") or "http://127.0.0.1:8081",
@@ -399,22 +410,25 @@ class Settings:
             missing = [
                 name
                 for name, value in (
-                    ("META_MODEL_API_KEY", self.meta_model_api_key),
-                    ("MUSE_MODEL_ID", self.muse_model_id),
-                    ("META_MODEL_API_BASE_URL", self.meta_model_api_base_url),
+                    ("LLM_API_KEY", self.meta_model_api_key),
+                    ("LLM_MODEL", self.muse_model_id),
+                    ("LLM_BASE_URL", self.meta_model_api_base_url),
                 )
                 if not value
             ]
             if missing:
                 raise ConfigurationError(
-                    "USE_MOCK_MUSE=false requires "
+                    "Live LLM mode (LLM_MOCK_MODE=false) requires "
                     + ", ".join(missing)
                     + "; refusing to guess a model id or run without a key"
                 )
             base = urlsplit(self.meta_model_api_base_url)
-            if base.scheme != "https" or not base.netloc:
+            is_local = base.hostname in {"localhost", "127.0.0.1", "::1"}
+            if not base.netloc or (
+                base.scheme != "https" and not (base.scheme == "http" and is_local)
+            ):
                 raise ConfigurationError(
-                    "META_MODEL_API_BASE_URL must be an absolute https URL, "
+                    "LLM_BASE_URL must be an absolute https URL (or http://localhost), "
                     f"got {self.meta_model_api_base_url!r}"
                 )
 
@@ -439,20 +453,20 @@ class Settings:
             )
 
     def require_real_muse_config(self) -> None:
-        """Raise if real Muse mode is selected without its required values."""
+        """Raise if live LLM mode is selected without its required values."""
         if self.use_mock_muse:
             return
         missing = [
             name
             for name, value in (
-                ("META_MODEL_API_KEY", self.meta_model_api_key),
-                ("META_MODEL_API_BASE_URL", self.meta_model_api_base_url),
-                ("MUSE_MODEL_ID", self.muse_model_id),
+                ("LLM_API_KEY", self.meta_model_api_key),
+                ("LLM_BASE_URL", self.meta_model_api_base_url),
+                ("LLM_MODEL", self.muse_model_id),
             )
             if not value
         ]
         if missing:
-            raise ConfigurationError("Real Muse mode requires " + ", ".join(missing))
+            raise ConfigurationError("Live LLM mode requires " + ", ".join(missing))
 
 
 @lru_cache(maxsize=1)

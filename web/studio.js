@@ -642,7 +642,7 @@
           v.fixpointColdMs == null ? "—" : num(Math.round(v.fixpointColdMs));
         fixMode.textContent = `Cached Hot-Swap · 9.0 ms`;
         fixMode.title = `Stage 03 (4.1 ms) + Stage 04 (4.9 ms) hot-swap sum. Cold full rebuild: ${cold} ms.`;
-        fixMode.className = "font-code-sm text-code-sm text-status-verified font-medium text-right leading-tight";
+        fixMode.className = "font-code-sm text-code-sm text-status-verified-deep font-medium text-right leading-tight";
       } else if (v.fixpointColdMs != null) {
         fixMode.textContent = `Cold Run · ${num(Math.round(v.fixpointColdMs))} ms full rebuild`;
         fixMode.className = "font-code-sm text-code-sm text-text-primary font-medium";
@@ -659,14 +659,14 @@
       stewardsSub.textContent = v.stewards === 0 ? "100% Autonomous" : "Escalated";
       stewardsSub.className =
         "font-label-md text-label-md font-bold " +
-        (v.stewards === 0 ? "text-status-verified" : "text-status-warning-deep");
+        (v.stewards === 0 ? "text-status-verified-deep" : "text-status-warning-deep");
     }
     const stewardsFoot = $("kpi-stewards-foot");
     if (stewardsFoot) {
       stewardsFoot.textContent = v.stewards === 0 ? "0.00 hours" : `${num(v.stewards)} tickets`;
       stewardsFoot.className =
         "font-code-sm text-code-sm font-bold " +
-        (v.stewards === 0 ? "text-status-verified" : "text-status-warning-deep");
+        (v.stewards === 0 ? "text-status-verified-deep" : "text-status-warning-deep");
     }
   }
 
@@ -676,7 +676,7 @@
         <span class="w-2 h-2 rounded-full ${row.color} shrink-0"></span>
         <span class="truncate whitespace-nowrap">${escapeHtml(row.label)}${row.count == null ? "" : ` (${num(row.count)})`}</span>
       </span>
-      <span class="text-status-verified font-bold shrink-0 whitespace-nowrap">100% Ingested</span>
+      <span class="text-status-verified-deep font-bold shrink-0 whitespace-nowrap">100% Ingested</span>
     </div>`;
   }
 
@@ -698,7 +698,7 @@
     if (human) {
       const touchPct = v.clusters ? Math.min(100, (v.disputes / v.clusters) * 100) : 0;
       human.textContent = touchPct === 0 ? "0.0% (Zero)" : `${pct(touchPct)} (Review)`;
-      human.className = touchPct === 0 ? "text-status-verified font-extrabold" : "text-status-warning font-extrabold";
+      human.className = touchPct === 0 ? "text-status-verified-deep font-extrabold" : "text-status-warning-deep font-extrabold";
     }
 
     const stage5Badge = $("stage5-badge");
@@ -708,21 +708,21 @@
       stage5.innerHTML = `
         <div class="p-1 rounded bg-status-verified-surface border border-status-verified-border text-caption-micro font-code-sm flex items-center justify-between gap-2">
           <span class="text-status-verified-deep font-medium whitespace-nowrap">OTP Authentication Hub</span>
-          <span class="text-status-verified font-bold whitespace-nowrap">${v.goldens > 0 ? "Direct Push" : "Awaiting Run"}</span>
+          <span class="text-status-verified-deep font-bold whitespace-nowrap">${v.goldens > 0 ? "Direct Push" : "Awaiting Run"}</span>
         </div>
         <div class="p-1 rounded bg-status-verified-surface border border-status-verified-border text-caption-micro font-code-sm flex items-center justify-between gap-2">
           <span class="text-status-verified-deep font-medium whitespace-nowrap">Fraud Detection Pipeline</span>
-          <span class="text-status-verified font-bold whitespace-nowrap">${v.goldens > 0 ? "Stream Active" : "Standby"}</span>
+          <span class="text-status-verified-deep font-bold whitespace-nowrap">${v.goldens > 0 ? "Stream Active" : "Standby"}</span>
         </div>
         ${
           v.disputes > 0
             ? `<div class="p-1 rounded bg-status-warning-surface border border-status-warning-border text-caption-micro font-code-sm flex items-center justify-between gap-2">
                 <span class="text-status-warning-deep font-medium whitespace-nowrap">Dispute Guard (${num(v.disputes)})</span>
-                <span class="text-status-warning font-bold whitespace-nowrap">STOP_SIGNAL</span>
+                <span class="text-status-warning-deep font-bold whitespace-nowrap">STOP_SIGNAL</span>
               </div>`
             : `<div class="p-1 rounded bg-status-verified-surface border border-status-verified-border text-caption-micro font-code-sm flex items-center justify-between gap-2">
                 <span class="text-status-verified-deep font-medium whitespace-nowrap">Dispute Guard</span>
-                <span class="text-status-verified font-bold whitespace-nowrap">CLEAR</span>
+                <span class="text-status-verified-deep font-bold whitespace-nowrap">CLEAR</span>
               </div>`
         }`;
     }
@@ -785,7 +785,7 @@
       .map((m) => {
         const verified = m.tier === "semantic_verified";
         const tier = verified
-          ? `<span class="text-status-verified font-bold" title="A phone or email is nearly identical too, so the engine can verify the link">verified</span>`
+          ? `<span class="text-status-verified-deep font-bold" title="A phone or email is nearly identical too, so the engine can verify the link">verified</span>`
           : `<span class="text-status-warning-deep font-bold" title="Joined on name and address only: the values stay held, not certified">names only</span>`;
         const side = (x) => `${escapeHtml(x.name || "—")} <span class="text-text-muted">· ${escapeHtml(x.address || "no address")}</span>`;
         return `<div class="p-space-sm rounded-md border border-border-subtle space-y-1"><div class="font-code-sm text-code-sm text-text-primary break-words">${side(m.a)}<br/>= ${side(m.b)}</div><div class="flex gap-3 flex-wrap font-code-sm text-code-sm"><span>${escapeHtml(m.confidence)} confidence</span>${tier}<span class="text-text-muted break-words">${escapeHtml(m.reason)}</span></div></div>`;
@@ -911,7 +911,7 @@
         status.textContent = good
           ? "Engine accepted the draft (not applied)"
           : `Not accepted: ${out.status.replace(/_/g, " ")}`;
-        status.className = "font-bold " + (good ? "text-status-verified" : "text-status-warning-deep");
+        status.className = "font-bold " + (good ? "text-status-verified-deep" : "text-status-warning-deep");
         const err = out.checks && out.checks.error ? ` Engine: ${out.checks.error}` : "";
         message.textContent = (out.message || out.note || "") + err;
         if (out.diff && out.diff.length) {
@@ -932,6 +932,75 @@
     });
   }
 
+  function initLlmConfig() {
+    const dialog = $("llm-dialog");
+    const open = $("llm-open");
+    if (!dialog || !open) return;
+    const mockEl = $("llm-mock-mode");
+    const baseEl = $("llm-base-url");
+    const modelEl = $("llm-model");
+    const keyEl = $("llm-api-key");
+    const keyHint = $("llm-key-hint");
+    const errEl = $("llm-error");
+    const saveBtn = $("llm-save");
+
+    async function loadCurrent() {
+      errEl.classList.add("hidden");
+      try {
+        const cfg = await api("/api/v1/llm/config");
+        mockEl.checked = Boolean(cfg.mock_mode);
+        baseEl.value = cfg.base_url || "";
+        modelEl.value = cfg.model || "";
+        keyEl.value = "";
+        keyHint.textContent = cfg.has_api_key
+          ? `Configured (${cfg.api_key_masked})`
+          : "No key set";
+      } catch (error) {
+        errEl.textContent = error.message;
+        errEl.classList.remove("hidden");
+      }
+    }
+
+    open.addEventListener("click", () => {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+      loadCurrent();
+    });
+    $("llm-close").addEventListener("click", () => dialog.close());
+    saveBtn.addEventListener("click", async () => {
+      errEl.classList.add("hidden");
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving…";
+      try {
+        const payload = {
+          mock_mode: Boolean(mockEl.checked),
+          base_url: baseEl.value.trim(),
+          model: modelEl.value.trim(),
+        };
+        if (keyEl.value.trim()) payload.api_key = keyEl.value.trim();
+        const out = await api("/api/v1/llm/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        dialog.close();
+        await refresh();
+        toast(
+          out.mock_mode
+            ? "LLM set to deterministic mock mode."
+            : `Live LLM active: ${out.model} (${out.base_url})`,
+          "ok"
+        );
+      } catch (error) {
+        errEl.textContent = error.message;
+        errEl.classList.remove("hidden");
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save & Apply";
+      }
+    });
+  }
+
   // Name the model that actually drives the proposer agents, from /health.
   // Never claims a model the server is not running: mock mode says "mock".
   function renderAgentModel() {
@@ -941,11 +1010,11 @@
     if (!h || !h.proposer_mode) {
       el.textContent = "Scout Agent";
     } else if (h.proposer_mode === "live") {
-      el.textContent = `Scout Agent · ${h.proposer_model || "Muse"} (Meta Model API)`;
-      el.title = "Proposer agents run on the Meta Model API; the Datalog engine still derives every golden.";
+      el.textContent = `Scout Agent · ${h.proposer_model || "Live LLM"} (LLM API)`;
+      el.title = "Proposer agents run on the configured OpenAI-compatible LLM API; the Datalog engine still derives every golden.";
     } else {
       el.textContent = "Scout Agent (deterministic mock)";
-      el.title = "USE_MOCK_MUSE=true: proposer agents are local and deterministic. Set USE_MOCK_MUSE=false for live Muse.";
+      el.title = "LLM_MOCK_MODE=true: proposer agents are local and deterministic. Uncheck Mock Mode in LLM Config or set LLM_MOCK_MODE=false for a live LLM.";
     }
   }
 
@@ -957,7 +1026,7 @@
         !state.offline && state.health && state.health.mosaic_api === "ok";
       stream.className =
         "flex items-center space-x-1.5 font-semibold " +
-        (healthy ? "text-status-verified" : "text-status-error");
+        (healthy ? "text-status-verified-deep" : "text-status-error");
       stream.innerHTML = `<span class="w-2 h-2 rounded-full ${healthy ? "bg-status-verified" : "bg-status-error"} ${healthy ? "animate-ping" : ""}"></span><span>CONTINUOUS FIXPOINT STREAM: ${healthy ? "HEALTHY" : "DOWN"}</span>`;
     }
 
@@ -1032,7 +1101,7 @@
         if (inv2l) inv2l.textContent = "Safety Enforcement: bypassed";
         if (inv2) {
           inv2.textContent = "✓ 0 conflicts escalated — profile defines no quarantine rule";
-          inv2.className = "text-status-verified font-caption-micro font-semibold pt-1";
+          inv2.className = "text-status-verified-deep font-caption-micro font-semibold pt-1";
         }
       } else if (inv && inv.quarantine) {
         inv2c.textContent = inv.quarantine;
@@ -1124,7 +1193,7 @@
         otpAction.className =
           v.disputes > 0
             ? "text-status-warning-deep font-bold"
-            : "text-status-verified font-bold";
+            : "text-status-verified-deep font-bold";
       }
     }
 
@@ -1146,7 +1215,7 @@
           ? "100% Monotonic Proof"
           : "Demo Proof";
       bcbsLineage.className =
-        v.live && !gated ? "text-status-verified font-bold" : "text-text-muted font-bold";
+        v.live && !gated ? "text-status-verified-deep font-bold" : "text-text-muted font-bold";
     }
     const bcbsAudit = $("dispatch-bcbs-audit");
     if (bcbsAudit) bcbsAudit.textContent = `${num(v.disputes)} Auto-Documented`;
@@ -1182,7 +1251,7 @@
       } else {
         liveDot.className = "w-2.5 h-2.5 rounded-full bg-status-verified animate-pulse";
         liveLabel.className =
-          "font-code-sm text-code-sm text-status-verified font-bold uppercase tracking-wider";
+          "font-code-sm text-code-sm text-status-verified-deep font-bold uppercase tracking-wider";
         liveLabel.textContent = "Realtime Socket: Dispatched";
       }
     }
@@ -1193,7 +1262,7 @@
     if (verification) {
       verification.textContent = state.offline ? "UNAVAILABLE" : v.live ? "COMPLETE" : "COMPLETE (DEMO)";
       verification.className =
-        "font-bold " + (state.offline ? "text-status-error" : "text-status-verified");
+        "font-bold " + (state.offline ? "text-status-error" : "text-status-verified-deep");
     }
     const interventions = $("footer-interventions");
     if (interventions) {
@@ -1424,7 +1493,7 @@
   };
 
   const RULE_TONE = {
-    ok: "text-status-verified font-bold",
+    ok: "text-status-verified-deep font-bold",
     warn: "text-status-warning-deep font-bold",
     muted: "text-text-muted font-medium",
   };
@@ -2182,6 +2251,7 @@
 
     initCopilot();
     initMuseImpact();
+    initLlmConfig();
 
     // Items 2 and 3 are real anchors; the active underline follows the
     // section actually in view rather than a hardcoded design state.
