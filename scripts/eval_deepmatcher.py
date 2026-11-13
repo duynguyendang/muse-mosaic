@@ -674,7 +674,7 @@ async def _amain(args: argparse.Namespace) -> int:
         print(
             "missing raw data for: "
             + ", ".join(missing)
-            + f"\nfetch into {DATA}/ (gitignored) — see docs/internal/Kaggle-test-dataset.md",
+            + f"\nfetch into {DATA}/ (gitignored) — see docs/internal/research/Kaggle-test-dataset.md",
             file=sys.stderr,
         )
         return 1
