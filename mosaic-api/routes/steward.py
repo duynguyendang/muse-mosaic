@@ -26,10 +26,20 @@ def _apply_breaker(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/steward/pending")
-def steward_pending(request: Request) -> dict[str, Any]:
+def steward_pending(
+    request: Request, status: str | None = None, tier: str | None = None
+) -> dict[str, Any]:
+    """Human-actionable queue by default; ?status=ai_resolved&tier=ai lists Tier-1 resolutions."""
     current: Settings = request.app.state.settings
+    if status:
+        statuses = tuple(s.strip() for s in status.split(",") if s.strip())
+        return {
+            "pending": ledger.fetch_stewards_by_status(
+                current.database_path, statuses, tier=tier, limit=200
+            )
+        }
     return {
-        "pending": ledger.fetch_pending_stewards(current.database_path),
+        "pending": ledger.fetch_pending_stewards(current.database_path, tier=tier),
     }
 
 

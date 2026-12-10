@@ -23,6 +23,7 @@ from splink_engine import (
     BLOCKING_COLUMNS,
     STATUS_UNAVAILABLE,
     SUPPORTED_COMPARISONS,
+    run_incremental,
     run_match,
 )
 
@@ -105,6 +106,37 @@ class MatchResponse(StrictModel):
     comparisons_applied: list[str] = Field(default_factory=list)
 
 
+class IncrementalRequest(StrictModel):
+    """Score new fragments against existing ones; report affected clusters only."""
+
+    new_fragments: list[MatchFragment] = Field(min_length=1)
+    existing_fragments: list[MatchFragment] = Field(default_factory=list)
+    policy_version: str = Field(min_length=1)
+    known_policy_versions: list[str] = Field(default_factory=list)
+    blocking: list[str] = Field(default_factory=lambda: ["email", "phone", "order_id"])
+    threshold: float = Field(default=0.9, ge=0.0, le=1.0)
+    work_id: str = ""
+
+
+class AffectedCluster(StrictModel):
+    cluster_id: str
+    member_ids: list[str]
+    new_member_ids: list[str] = Field(default_factory=list)
+
+
+class IncrementalResponse(StrictModel):
+    status: str
+    proposer: str = "SplinkIncremental"
+    work_id: str = ""
+    policy_version: str = "unknown"
+    splink_version: str = SPLINK_VERSION
+    duckdb_version: str = DUCKDB_VERSION
+    affected_clusters: list[AffectedCluster] = Field(default_factory=list)
+    pairs: list[MatchPair] = Field(default_factory=list)
+    detail: str = ""
+    candidates_considered: int = 0
+
+
 class HealthResponse(StrictModel):
     status: str
     service: str = "matching-engine"
@@ -177,4 +209,48 @@ def match(request: MatchRequest) -> MatchResponse:
         pairs=out["pairs"],
         detail=out["detail"],
         comparisons_applied=list(request.comparisons),
+    )
+
+
+@app.post("/match/incremental", response_model=IncrementalResponse)
+def match_incremental(request: IncrementalRequest) -> IncrementalResponse:
+    """Score 1+ new records against existing rows; affected clusters only.
+
+    Stateless like /match: existing rows are supplied per request (goldens /
+    known fragments from mosaic-api). Only deterministic blocking candidates
+    are scored, so this stays fast enough to gate a re-derive of exactly the
+    returned clusters instead of a full batch rebuild.
+    """
+    if not SPLINK_ENABLED:
+        raise HTTPException(
+            status_code=503,
+            detail="SPLINK_UNAVAILABLE — matching-engine disabled",
+        )
+    for column in request.blocking:
+        if column not in BLOCKING_COLUMNS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"unknown blocking column {column!r}; must be one of {list(BLOCKING_COLUMNS)}",
+            )
+    if request.known_policy_versions and (
+        request.policy_version not in request.known_policy_versions
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=f"unknown policy_version {request.policy_version!r}; fail closed",
+        )
+    out = run_incremental(
+        [fragment.model_dump() for fragment in request.new_fragments],
+        [fragment.model_dump() for fragment in request.existing_fragments],
+        threshold=request.threshold,
+        blocking=request.blocking,
+    )
+    return IncrementalResponse(
+        status=out["status"],
+        work_id=request.work_id,
+        policy_version=request.policy_version,
+        affected_clusters=out["affected_clusters"],
+        pairs=out["pairs"],
+        detail=out["detail"],
+        candidates_considered=out.get("candidates_considered", 0),
     )

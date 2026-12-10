@@ -27,6 +27,70 @@ def test_health_reports_pinned_versions(matching_engine):
     assert body["duckdb_version"] == DUCKDB_PIN, body
 
 
+def test_match_incremental_reports_only_affected_cluster(matching_engine):
+    import time
+
+    import httpx
+
+    started = time.time()
+    response = httpx.post(
+        f"{matching_engine}/match/incremental",
+        json={
+            "new_fragments": [
+                {"fragment_id": "NEW1", "entity_type": "user", "email": "an.van@example.com"}
+            ],
+            "existing_fragments": [
+                {"fragment_id": "F1", "entity_type": "user", "email": "an.van@example.com"},
+                {"fragment_id": "F2", "entity_type": "user", "email": "an.van@example.com"},
+                {"fragment_id": "F9", "entity_type": "user", "email": "other@example.com"},
+            ],
+            "policy_version": "pol-2026-10-27-v1",
+            "blocking": ["email", "phone", "order_id"],
+            "threshold": 0.9,
+        },
+        timeout=30,
+    )
+    elapsed_ms = (time.time() - started) * 1000
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["proposer"] == "SplinkIncremental"
+    assert len(body["affected_clusters"]) == 1
+    affected = body["affected_clusters"][0]
+    assert affected["new_member_ids"] == ["NEW1"]
+    assert set(affected["member_ids"]) == {"NEW1", "F1", "F2"}
+    assert "F9" not in affected["member_ids"]
+    assert body["candidates_considered"] == 2
+    assert all(pair["blocking_rule"] == "email" for pair in body["pairs"])
+    # Incremental scoring is deterministic blocking only (no EM training):
+    # it must stay far cheaper than a full batch match.
+    assert elapsed_ms < 5000, elapsed_ms
+
+
+def test_match_incremental_no_candidates_no_affected(matching_engine):
+    import httpx
+
+    response = httpx.post(
+        f"{matching_engine}/match/incremental",
+        json={
+            "new_fragments": [
+                {"fragment_id": "NEWX", "entity_type": "user", "email": "nobody@example.com"}
+            ],
+            "existing_fragments": [
+                {"fragment_id": "F1", "entity_type": "user", "email": "an.van@example.com"}
+            ],
+            "policy_version": "pol-2026-10-27-v1",
+            "blocking": ["email"],
+            "threshold": 0.9,
+        },
+        timeout=30,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["affected_clusters"] == []
+    assert body["pairs"] == []
+
+
 def _match(matching_engine, **overrides):
     import httpx
 

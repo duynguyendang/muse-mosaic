@@ -663,6 +663,31 @@
         </div>
 </div>
 </section>
+<section id="steward-queue" class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-xl flex flex-col space-y-space-md">
+<div class="flex items-center justify-between">
+<div>
+<h2 class="font-headline-sm text-headline-sm font-bold text-text-primary">Steward Queue — Two-Tier</h2>
+<div class="font-caption-micro text-caption-micro text-text-muted">Tier-1 AI resolves inside Datalog authority (G1); Tier-2 humans own everything it escalates or that is overturned.</div>
+</div>
+<button id="steward-refresh" type="button" class="py-1.5 px-3 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">Refresh</button>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-space-md">
+<div class="p-space-md rounded-lg bg-surface-muted border border-border-subtle">
+<div class="flex items-center justify-between mb-space-sm">
+<span class="font-label-md text-label-md font-bold text-text-primary">Tier-1 · AI Resolved</span>
+<span id="tier1-count" class="px-2 py-0.5 rounded bg-secondary text-on-secondary font-code-sm text-code-sm font-bold">0</span>
+</div>
+<div id="tier1-ai-list" class="space-y-space-sm"><div class="font-caption-micro text-caption-micro text-text-muted">No AI-resolved items.</div></div>
+</div>
+<div class="p-space-md rounded-lg bg-surface-muted border border-border-subtle">
+<div class="flex items-center justify-between mb-space-sm">
+<span class="font-label-md text-label-md font-bold text-text-primary">Tier-2 · Pending Human</span>
+<span id="tier2-count" class="px-2 py-0.5 rounded bg-primary text-on-primary font-code-sm text-code-sm font-bold">0</span>
+</div>
+<div id="tier2-human-list" class="space-y-space-sm"><div class="font-caption-micro text-caption-micro text-text-muted">No human-actionable items.</div></div>
+</div>
+</div>
+</section>
 </main>
 <!-- ====================================================================== -->
 <!-- INGEST SOURCES & EXPECTED OUTPUT MODAL                                  -->

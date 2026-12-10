@@ -237,3 +237,134 @@ def run_splink(
             f"SPLINK_UNAVAILABLE — matching-engine output unusable ({exc}); "
             "fallback to Muse + fuzzy"
         )
+
+
+def _unavailable_incremental(detail: str) -> dict[str, Any]:
+    return {
+        "status": STATUS_UNAVAILABLE,
+        "affected_clusters": [],
+        "pairs": [],
+        "detail": detail,
+        "candidates_considered": 0,
+    }
+
+
+def run_splink_incremental(
+    new_rows: list[dict[str, Any]],
+    existing_rows: list[dict[str, Any]],
+    *,
+    enabled: bool,
+    threshold: float,
+    blocking: list[str],
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    service_url: str = "http://127.0.0.1:8081",
+    policy_version: str = "unknown",
+    work_id: str = "",
+    known_policy_versions: list[str] | None = None,
+) -> dict[str, Any]:
+    """Score new rows against existing rows; affected clusters only (T11).
+
+    Same routing/version discipline as run_splink. Never raises; on any
+    failure returns status "unavailable" with an empty affected set so the
+    caller falls back to a full-batch match rather than guessing.
+    """
+    if not enabled:
+        return _unavailable_incremental("SPLINK_UNAVAILABLE — fallback to Muse + fuzzy")
+    if not new_rows:
+        return {
+            "status": STATUS_OK,
+            "affected_clusters": [],
+            "pairs": [],
+            "detail": "no new rows",
+            "candidates_considered": 0,
+        }
+    if not (service_url or "").strip():
+        try:
+            from splink_local import run_incremental
+        except ImportError as exc:
+            return _unavailable_incremental(
+                f"SPLINK_UNAVAILABLE — in-process matcher unavailable ({exc})"
+            )
+        out = run_incremental(new_rows, existing_rows, threshold=threshold, blocking=blocking)
+        if out.get("status") != STATUS_OK:
+            return _unavailable_incremental(out.get("detail", "in-process matcher failed"))
+        try:
+            from importlib import metadata as _metadata
+
+            local_splink = _metadata.version("splink")
+        except Exception:
+            local_splink = "unknown"
+        try:
+            import duckdb as _duckdb
+
+            local_duckdb = _duckdb.__version__
+        except Exception:
+            local_duckdb = "unknown"
+        mismatch = _check_versions({"splink_version": local_splink, "duckdb_version": local_duckdb})
+        if mismatch is not None:
+            return _unavailable_incremental(mismatch)
+        return {
+            "status": STATUS_OK,
+            "affected_clusters": out.get("affected_clusters", []),
+            "pairs": out.get("pairs", []),
+            "detail": out.get("detail", ""),
+            "candidates_considered": out.get("candidates_considered", 0),
+            "splink_version": local_splink,
+            "duckdb_version": local_duckdb,
+            "work_id": work_id,
+            "policy_version": policy_version,
+        }
+
+    import httpx
+
+    base = service_url.rstrip("/")
+    try:
+        with httpx.Client(timeout=timeout_seconds) as client:
+            response = client.post(
+                f"{base}/match/incremental",
+                json={
+                    "new_fragments": new_rows,
+                    "existing_fragments": existing_rows,
+                    "policy_version": policy_version,
+                    "known_policy_versions": known_policy_versions or [],
+                    "blocking": blocking or ["email", "phone", "order_id"],
+                    "threshold": threshold,
+                    "work_id": work_id,
+                },
+            )
+    except Exception as exc:
+        return _unavailable_incremental(
+            f"SPLINK_UNAVAILABLE — matching-engine unreachable ({type(exc).__name__})"
+        )
+    if response.status_code != 200:
+        return _unavailable_incremental(
+            f"SPLINK_UNAVAILABLE — matching-engine refused (HTTP {response.status_code})"
+        )
+    try:
+        payload = response.json()
+        affected = payload.get("affected_clusters", [])
+        pairs = payload.get("pairs", [])
+        if not isinstance(affected, list) or not isinstance(pairs, list):
+            raise ValueError("bad /match/incremental shape")
+        if payload.get("status") != STATUS_OK:
+            return _unavailable_incremental(
+                f"SPLINK_UNAVAILABLE — matching-engine reported failure ({payload.get('detail', 'no detail')})"
+            )
+        mismatch = _check_versions(payload)
+        if mismatch is not None:
+            return _unavailable_incremental(mismatch)
+        return {
+            "status": STATUS_OK,
+            "affected_clusters": affected,
+            "pairs": pairs,
+            "detail": str(payload.get("detail", "")),
+            "candidates_considered": payload.get("candidates_considered", 0),
+            "splink_version": payload.get("splink_version"),
+            "duckdb_version": payload.get("duckdb_version"),
+            "work_id": payload.get("work_id", ""),
+            "policy_version": payload.get("policy_version", policy_version),
+        }
+    except Exception as exc:
+        return _unavailable_incremental(
+            f"SPLINK_UNAVAILABLE — matching-engine output unusable ({exc})"
+        )
