@@ -5,7 +5,7 @@
 **Autonomous Entity Resolution & Data Assembly with Deterministic Proof**  
 *Many fragments, one trusted picture — with mathematical proof for every attribute, and `No trusted value` when proof runs out.*
 
-[Overview](#what-is-muse-mosaic) • [Architecture](#core-architecture-the-3-pillars) • [Policy Profiles](#policy-profiles) • [Quick Start](#quick-start) • [Benchmarks](#key-verified-benchmarks) • [Demo Video](#demo-video) • [Architecture Doc](docs/ARCHITECTURE.md)
+[Overview](#what-is-muse-mosaic) • [Architecture](#core-architecture-the-3-pillars) • [Policy Profiles](#policy-profiles) • [Quick Start](#quick-start) • [Benchmarks](#key-verified-benchmarks) • [Demo Video](#demo-video) • [Changelog](CHANGELOG.md) • [Architecture Doc](docs/ARCHITECTURE.md)
 
 ---
 
@@ -36,26 +36,32 @@ When an AI agent executes a refund, dispatches an order, or delivers a one-time 
                        │
        ┌───────────────┴───────────────┐
        ▼                               ▼
- [1. Splink Engine]             [2. Muse AI Proposer]
+ [1. Splink Engine]             [2. muse-spark (single model)]
  Identifier Blocking & Scale     Semantic Reasoning (Nicknames, Diacritics)
  (3.3M pairs ➔ 207 clusters)     (Bounded prompts, schema-enforced claims)
-       │                               │
-       └───────────────┬───────────────┘
-                       │ (Proposals & Claims only)
-                       ▼
-             [3. Trust Engine]
-             Manglekit Horn Clauses Datalog (Go)
+ + incremental single-record          │
+   scoring (/match/incremental)       ▼
+       │                        [2b. Tier-1 AI Steward]
+       └───────────────┬───────────────┘ Investigates escalations with read-only
+                       │ (Proposals & Claims only)   ledger tools; G1-bounded,
+                       ▼                          terminal actions always escalate
+             [3. Trust Engine]                    to Tier-2 humans
+             Manglekit Horn Clauses Datalog (Go, in-process)
              Deterministic O(V+E) Fixpoint Proof
                        │
          ┌─────────────┴─────────────┐
          ▼                           ▼
   [Golden Record]            [Quarantine / Hold]
   (lineage + proof)          (No trusted value)
+         │
+         ▼
+ [MCP Trust Gate]  external agents ask check_action_permission
+                   and only act on allowed=true + proof
 ```
 
-1. **Splink (Scale):** High-speed identifier blocking on emails and phones. Slashes the O(N²) search space down to candidate clusters in milliseconds (under 4ms for 2,554 shards).
-2. **Muse (Understanding):** LLM agent pipeline operating on bounded candidate pairs. Disentangles hard semantic variations (nicknames, transposed names, Vietnamese diacritics, taxonomy mapping) with strict JSON schemas.
-3. **Trust Engine (Proof):** Pure Go + Manglekit Datalog engine. Formulates mathematical Horn clauses over candidate claims, resolving winners in 9ms. If authority, freshness, or provenance checks fail, the engine refuses to guess and quarantines the record.
+1. **Splink (Scale):** High-speed identifier blocking on emails and phones. Slashes the O(N²) search space down to candidate clusters in milliseconds (under 4ms for 2,554 shards); `POST /match/incremental` scores a single new record against the existing set and returns only affected clusters (measured p50 3.5ms vs 0.70s full batch over 300 synthetic records, 2026-12-10 — see Benchmarks).
+2. **muse-spark (Understanding):** One configured LLM (`LLM_MODEL`) drives the bounded candidate-pair pipeline — nicknames, transposed names, Vietnamese diacritics, taxonomy mapping under strict JSON schemas — and, as the **Tier-1 AI Steward**, investigates escalations with four read-only ledger tools. Its approvals still face Datalog rule G1, dry-run parity checks, and every terminal action (`reject`/`split`) escalates to a Tier-2 human (see `ai_steward.py`).
+3. **Trust Engine (Proof):** Pure Go + Manglekit Datalog evaluated **in-process** (no subprocess; measured `BenchmarkDeriveInProcess` 13.7–17.9ms/op over an 8-fact retail cluster on a Ryzen 9 5900HS, 2026-12-10). If authority, freshness, or provenance checks fail, the engine refuses to guess and quarantines the record. External agents reach the same gate through the read-only **MCP Trust Gate** (`mcp-server/`): `check_action_permission` returns value+proof or `No trusted value`.
 
 ---
 
@@ -100,6 +106,12 @@ cd matching-engine && uvicorn main:app --port 8081
 
 # 4. Terminal 3: Mosaic API & UI Studio
 cd mosaic-api && USE_MOCK_MUSE=true uvicorn main:app --reload --port 8000
+
+# 5. Terminal 4 (optional): MCP Trust Gate for external AI agents (stdio)
+pip install -r mcp-server/requirements.txt
+MOSAIC_API_BASE_URL=http://127.0.0.1:8000 MOSAIC_API_TOKEN=<token> python3 mcp-server/server.py
+# Tools: get_verified_golden, check_action_permission, explain_decision.
+# check_action_permission answers allowed=true + proof, or "No trusted value".
 ```
 
 ---
@@ -123,8 +135,9 @@ Comprehensive verified benchmark results across 483 automated tests:
   - *Identity blocking (exact email):* **precision 100%**, recall 91.9% — every miss shares a placeholder/missing email and is withheld rather than guessed.
 - **Hard Names (Nicknames, Transpositions, Vietnamese Diacritics):**
   - **100% precision** across 479 labelled test pairs. Zero spouses or namesakes falsely merged.
-- **Fixpoint Convergence Speed:**
-  - O(V+E) monotonic fixpoint evaluated in **9 milliseconds**.
+- **Fixpoint Convergence Speed (measured 2026-12-10, in-process):**
+  - `BenchmarkDeriveInProcess` (8-fact user cluster, `pol-retail-balanced-v1`, Ryzen 9 5900HS): **13.7–17.9ms/op** across 3 count runs (~6.96MB/op, SDK engine created per derive) — raw log [`docs/runs/20261210-trust-engine-bench.txt`](docs/runs/20261210-trust-engine-bench.txt). The pre-v0.2.0 subprocess path (`mkit` spawn ×3) is retained only as `TRUST_EVAL_MODE=cli` fallback.
+  - **Incremental vs batch matching** (300 synthetic records + 1 new, in-process TestClient, 2026-12-10): batch `POST /match` runs 0.64/0.70/1.22s (p50 **0.70s**) vs `POST /match/incremental` p50 **3.5ms**, p95 **5.5ms** over 20 runs, exactly 1 affected cluster — witness [`docs/runs/20261210-incremental-match-bench.json`](docs/runs/20261210-incremental-match-bench.json).
 - **Human Steward Touch:**
   - **0.0% manual touch** needed on clean runs; automatic fail-closed isolation on conflicts.
 - **Single-model governance (1 model, `muse-spark`):**

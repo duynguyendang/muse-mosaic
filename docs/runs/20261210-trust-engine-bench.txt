@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: github.com/duynguyendang/muse-mosaic/trust-engine
+cpu: AMD Ryzen 9 5900HS with Radeon Graphics        
+BenchmarkDeriveInProcess-8   	      76	  14168578 ns/op	 6959241 B/op	   82801 allocs/op
+BenchmarkDeriveInProcess-8   	      92	  13712751 ns/op	 6958817 B/op	   82798 allocs/op
+BenchmarkDeriveInProcess-8   	      79	  17867596 ns/op	 6959153 B/op	   82799 allocs/op
+PASS
+ok  	github.com/duynguyendang/muse-mosaic/trust-engine	5.440s
