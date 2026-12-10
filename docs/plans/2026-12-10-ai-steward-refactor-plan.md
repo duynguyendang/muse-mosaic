@@ -55,37 +55,37 @@ raw dataset at `/tmp/opencode/olist` is absent in this environment).
   always escalates; suggest records without publishing; breaker trips and
   persists; old-schema migration preserves rows.
 
-## Block C — G5 Rule Induction (loop closure)
+## Block C — G5 Rule Induction (loop closure) ✅ DONE (`d0fd897`)
 
-- [ ] **T9. `rule_induction.py` + Shadow Replay** — read `accepted`/`rejected`
+- [x] **T9. `rule_induction.py` + Shadow Replay** — read `accepted`/`rejected`
   labels from `merge_proposals` and human-resolved `steward_queue` cases,
   cluster repeated patterns, draft a closed-vocabulary `PolicySpec` /
   taxonomy-synonym change with the single model, then Shadow-Replay through
   the (now in-process) trust-engine to report `support`, `counterexamples`
   and the `.mg` diff. Drafts only — never overwrite a live policy.
-- [ ] **T10. Promote API + loop test** — `POST /api/v1/induction/run`,
+- [x] **T10. Promote API + loop test** — `POST /api/v1/induction/run`,
   `POST /api/v1/induction/{id}/promote` (auth + compile check), and an
   end-to-end test: conflict → steward resolves → G5 drafts → promote →
   next batch publishes with 0 LLM calls.
 
-## Block D — Splink 5 Incremental, MCP Trust Gate & Studio UI
+## Block D — Splink 5 Incremental, MCP Trust Gate & Studio UI ✅ DONE (`513509e`)
 
-- [ ] **T11. Incremental matching** — `POST /match/incremental` scores one new
+- [x] **T11. Incremental matching** — `POST /match/incremental` scores one new
   record against existing blocks/goldens (Splink `score_pair`), returning
   only the 1–2 affected clusters for re-derive (<50ms target).
-- [ ] **T12. MCP server** — thin `mcp-server/` exposing
+- [x] **T12. MCP server** — thin `mcp-server/` exposing
   `get_verified_golden`, `check_action_permission` (value+proof or
   `No trusted value`), `explain_decision` over Bearer-token calls into
   mosaic-api.
-- [ ] **T13. Studio UI two-tier queue** — Tier-1 AI Resolved tab (Audit
+- [x] **T13. Studio UI two-tier queue** — Tier-1 AI Resolved tab (Audit
   Sample badge, Overturn/Split) and Tier-2 Pending Human tab (`ai_rationale`,
   `ai_evidence_ids`, G1 reason, one-tap Approve/Reject). Note: with
   `MOSAIC_API_TOKEN` set, the UI must send the stored bearer token on reads
   too (already supported via sessionStorage).
 
-## Block E — Release Gate & New Demo
+## Block E — Release Gate & New Demo ✅ DONE (verification green; demo script in README, recording pending)
 
-- [ ] **T14. Full verification + demo** — green `ruff`, `black`, `pytest`,
+- [x] **T14. Full verification + demo** — green `ruff`, `black`, `pytest`,
   `gofmt`, `go vet`, `go test -race`; README/STATE/ROADMAP refresh (drop
   Wonder-era copy, fix stray typos); record the 3-minute demo:
   OTP hook on one customer (0:00–0:25) → Splink + Datalog (0:25–1:05) →
