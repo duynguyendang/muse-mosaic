@@ -1,0 +1,97 @@
+# Changelog
+
+All notable changes to Muse Mosaic are documented here.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.0] - 2026-12-10
+
+The Tier-1 AI Steward release: a single governed model, an in-process
+Datalog engine, a two-tier steward queue, G5 rule induction, incremental
+matching, and an MCP trust gate — hardened for release.
+
+### Added
+
+- **In-process Manglekit evaluation** in the trust-engine (SDK-based,
+  fresh engine per derive, local `%d` JSON flattener); the old ~694-day
+  numeric bound is gone and multi-year fact spans derive correctly.
+  `TRUST_EVAL_MODE=cli` keeps the subprocess path as a fallback.
+- **Taxonomy hot-reload off the request path**: background ticker + SIGHUP,
+  throttled access-path recheck, and `POST /reload-taxonomies` for the
+  steward-Accept flow.
+- **Tier-1 AI Steward** (`ai_steward.py`, `steward_service.py`): escalations
+  queue as `pending_ai` and are worked asynchronously by the worker loop
+  with four read-only ledger tools and a closed verdict schema. Approvals
+  dry-run against the real engine first and publish only through
+  `steward_service` under Datalog rule **G1** (`AI_STEWARD_EXCEEDS_AUTHORITY`):
+  `ai-steward` cannot win `phone` under `retail_balanced`, nor anything under
+  `strict_bcbs239`. Terminal actions (`reject`, `split`) always escalate to
+  Tier-2 humans with the investigation attached. Sampled AI resolutions have
+  a 5% deterministic audit sample; human overturns above 2% (≥20 samples)
+  trip a durable autonomy freeze.
+- **G5 rule induction** (`rule_induction.py`): mines accepted/rejected merge
+  labels and unmapped categorical values into taxonomy-synonym drafts,
+  Shadow-Replays them against the trust-engine, and promotes only through a
+  human gate (support > counterexamples, replay available) writing a new
+  taxonomy version.
+- **Incremental matching**: `POST /match/incremental` scores new records
+  against supplied existing rows by deterministic blocking and returns only
+  affected clusters, with a matching `run_splink_incremental` client.
+- **MCP trust gate** (`mcp-server/`): `get_verified_golden`,
+  `check_action_permission` (value + proof, or `No trusted value`),
+  `explain_decision` over Bearer-token calls into mosaic-api.
+- **Two-tier Studio steward queue**: Tier-1 AI Resolved (Audit Sample badge,
+  Overturn/Split) and Tier-2 Pending Human (`ai_rationale`, evidence ids,
+  G1 badge, one-tap Approve/Reject).
+- **Durable autonomy freeze**: persisted in `runtime_flags`, restored at
+  startup; `AUTONOMY_KILL_SWITCH` honored from process start.
+
+### Changed
+
+- **Single-model configuration**: every governance hook uses the one
+  configured model (`LLM_MODEL`, muse-spark). `WONDER_MODEL_ID` is no
+  longer read for routing (still detected, logged as deprecated and
+  ignored); `scripts/verify_wonder.py` became `scripts/verify_model.py`.
+- **Behavioral (steward)**: autonomous AI `reject` verdicts no longer write
+  a terminal `rejected` status in any mode — they escalate to
+  `pending_human` for human confirmation. This closes a G1 bypass on
+  critical attributes and keeps overturn-breaker statistics attributable
+  to humans only.
+- **Behavioral (dry-run parity)**: AI-steward dry-runs now evaluate the
+  exact stored-fact set the live derive will use (with the adjudication
+  overrule filter), so pre-checks surface C1/C2 conflicts instead of
+  publishing single-fact false positives.
+- `GET /steward/pending` accepts optional `entity_type` / `entity_id`
+  server-side filters (backward-compatible when omitted).
+
+### Removed
+
+- Synchronous Wonder adjudication from the publisher request path
+  (`_maybe_adjudicate`); adjudication is now the asynchronous Tier-1 loop.
+- The `wonder_model_id` setting and the Wonder/Muse `propose_channel`
+  split in Policy Copilot.
+
+### Security
+
+- API token now gates **all** mosaic-api routes when configured, including
+  PII-bearing reads (`/export`, `/golden`, `/explain`, `/steward`); only
+  `GET /health` and root-level static assets are exempt.
+- Demo engine-kill routes are opt-in (`ENABLE_DEMO_ROUTES=false` default).
+- Ingest webhook verifies HMAC before parsing and streams the body under a
+  20 MiB cap; uploads are read chunked under the same cap.
+- Export is single-connection bulk assembly (no N+1, batched `IN` queries
+  at 500 variables) with CSV formula-injection escaping.
+- MCP trust gate: strict path-segment allowlist anchored `\A...\Z`
+  (trailing newline rejected), URL-quoting, and fail-closed handling of
+  upstream `httpx.HTTPError` (`No trusted value`, never a raise).
+- Trust-engine: policy path-traversal validation, `/metrics` worker cap
+  (16), policy-existence check before hashing, taxonomy read-lock fast path.
+
+## [0.1.0] - 2026-11-04
+
+First MVP release: Splink + Muse proposal pipeline, Manglekit Datalog
+trust-engine deriving golden records with per-attribute proof, SQLite
+append-only ledger, steward queue, policy profiles
+(`strict_bcbs239` / `retail_balanced` / `analytical_mesh`), Studio UI,
+and the autonomy ladder (off/shadow/suggest/auto with a witnessed floor
+for `auto`).

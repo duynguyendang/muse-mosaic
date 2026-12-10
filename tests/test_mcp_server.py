@@ -150,6 +150,9 @@ def test_path_traversal_rejected_without_http_request(monkeypatch):
     permission = asyncio.run(mcp_server.check_action_permission("user", "..%2fexport", "phone"))
     assert permission["allowed"] is False
     assert permission["answer"] == "No trusted value"
+    # Trailing newline must be rejected too ($ would match before a final \n).
+    newline = asyncio.run(mcp_server.get_verified_golden("user", "P-001\n"))
+    assert newline["found"] is False
     assert seen == [], f"traversal reached the transport: {seen}"
 
 

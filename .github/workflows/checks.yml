@@ -14,6 +14,8 @@ jobs:
           python-version: "3.12"
       - name: Install dev tools
         run: pip install -r mosaic-api/requirements-dev.txt
+      - name: Install MCP server deps
+        run: pip install -r mcp-server/requirements.txt
       - name: Ruff (lint)
         run: ruff check mosaic-api matching-engine mcp-server scripts tests shared
       - name: Black (format check)

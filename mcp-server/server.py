@@ -56,7 +56,7 @@ def _headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
 
 
-_SEGMENT_ALLOWLIST = re.compile(r"^[A-Za-z0-9._:@-]+$")
+_SEGMENT_ALLOWLIST = re.compile(r"\A[A-Za-z0-9._:@-]+\Z")
 
 
 def _validate_segment(name: str, value: str) -> str:

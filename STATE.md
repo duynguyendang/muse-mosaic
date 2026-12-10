@@ -11,7 +11,7 @@ attention: none
 
 | Engagement | Phase | Next action | Pointers |
 | :--- | :--- | :--- | :--- |
-| **Muse Mosaic** | `building` | Record the 3-minute demo (script in README); next: G5 canary/auto-promote gates | [Plan](docs/plans/2026-12-10-ai-steward-refactor-plan.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Verification](docs/TEST-REPORT.md) |
+| **Muse Mosaic** | `building` | `v0.2.0` release: this state ships with the `dev` → `main` merge (then annotated tag `v0.2.0`); record the 3-minute demo from the README script next | [Plan](docs/plans/2026-12-10-ai-steward-refactor-plan.md) · [Changelog](CHANGELOG.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Verification](docs/TEST-REPORT.md) |
 
 ## Summary
 
