@@ -136,7 +136,13 @@ type Engine struct {
 	activeVersion  map[string]string
 	taxonomies     map[string]Taxonomy
 	taxFingerprint string
+	// lastTaxCheck throttles the access-path taxonomy recheck: at most one
+	// directory stat per taxCheckInterval regardless of request volume.
+	// The background ticker (main.go) remains the primary reload mechanism.
+	lastTaxCheck time.Time
 }
+
+const taxCheckInterval = 250 * time.Millisecond
 
 // loadPolicies reads and validates every policy JSON for the v1 entity
 // types from policyDir. It builds fresh maps and never mutates the Engine,
@@ -351,14 +357,25 @@ func validateTaxonomy(taxonomy Taxonomy) error {
 	return nil
 }
 
-// Taxonomy returns the loaded taxonomy for a version. It takes only a read
-// lock and performs no filesystem work: hot-reloading happens on the
-// background ticker and on SIGHUP (see ReloadTaxonomies), never on the
-// derive hot path.
+// Taxonomy returns the loaded taxonomy for a version. The common case takes
+// only a read lock: the background ticker (and SIGHUP) own reloading. As a
+// backstop for flows that write a taxonomy version and immediately
+// re-derive (steward Accept), a throttled recheck runs at most once per
+// taxCheckInterval — directory stats stay O(1) per interval, never
+// proportional to request count.
 func (e *Engine) Taxonomy(version string) (Taxonomy, bool) {
 	e.mu.RLock()
-	defer e.mu.RUnlock()
 	taxonomy, ok := e.taxonomies[version]
+	stale := time.Since(e.lastTaxCheck) >= taxCheckInterval
+	e.mu.RUnlock()
+	if stale && e.mu.TryLock() {
+		if time.Since(e.lastTaxCheck) >= taxCheckInterval {
+			_ = e.reloadTaxonomies()
+			e.lastTaxCheck = time.Now()
+		}
+		taxonomy, ok = e.taxonomies[version]
+		e.mu.Unlock()
+	}
 	return taxonomy, ok
 }
 
@@ -369,7 +386,9 @@ func (e *Engine) Taxonomy(version string) (Taxonomy, bool) {
 func (e *Engine) ReloadTaxonomies() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.reloadTaxonomies()
+	err := e.reloadTaxonomies()
+	e.lastTaxCheck = time.Now()
+	return err
 }
 
 func validatePolicy(directoryEntityType string, policy Policy) error {

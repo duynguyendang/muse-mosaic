@@ -341,6 +341,20 @@ class StewardSplitRequest(StrictModel):
     restore_version: int = Field(ge=1)
 
 
+class AiStewardVerdict(StrictModel):
+    """Closed output schema of the Tier-1 AI steward (one verdict per item).
+
+    The model may only ever RETURN this shape; acting on it is deterministic
+    code in ai_steward.py + the trust-engine G1 gate, never the model itself.
+    """
+
+    action: Literal["approve", "reject", "split", "escalate_to_human"]
+    value: str | None = None
+    evidence_fact_ids: list[str] = Field(default_factory=list)
+    rationale: str = ""
+    recommended_action_for_human: str | None = None
+
+
 class SimilarHit(StrictModel):
     fact_id: str = Field(min_length=1)
     attribute: str = Field(min_length=1)

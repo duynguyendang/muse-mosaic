@@ -315,7 +315,7 @@ def _records_for_scope(
         pending = [
             dict(row)
             for row in connection.execute(
-                "SELECT * FROM steward_queue WHERE status = 'pending' "
+                "SELECT * FROM steward_queue WHERE status IN ('pending', 'pending_human') "
                 f"AND entity_type = ?{entity_clause} ORDER BY deadline",
                 (entity_type, *entity_params),
             ).fetchall()

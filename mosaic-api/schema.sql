@@ -94,7 +94,16 @@ CREATE TABLE IF NOT EXISTS steward_queue (
   fallback TEXT NOT NULL,
   status TEXT NOT NULL,
   decision_id TEXT NOT NULL,
-  suggested_action TEXT
+  suggested_action TEXT,
+  -- Two-tier stewardship (AI Tier-1 -> Human Tier-2). Tier-1 items start
+  -- 'pending_ai'; the AI steward resolves them ('ai_resolved') or escalates
+  -- them ('pending_human') with its investigation attached. Default 'human'
+  -- keeps pre-AI rows and legacy items on the original human path.
+  tier TEXT NOT NULL DEFAULT 'human',
+  ai_verdict TEXT,
+  ai_rationale TEXT,
+  ai_evidence_ids JSON,
+  audit_sampled INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS tombstones (

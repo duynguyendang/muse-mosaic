@@ -1451,15 +1451,32 @@ def _write_conflicts(ctx: _PersistCtx) -> None:
 
 
 def _write_stewards(ctx: _PersistCtx) -> None:
-    """INSERT-OR-IGNORE every steward queue row for this decision."""
+    """INSERT-OR-IGNORE every steward queue row for this decision.
+
+    Tier routing: in suggest/auto autonomy modes a fresh escalation is
+    claimed by the Tier-1 AI steward ('pending_ai', tier='ai'); the worker
+    loop adjudicates it or escalates it to a human. Off/shadow keep the
+    legacy human queue ('pending', tier='human'). AI items already
+    AI-originated keep their status either way.
+    """
+    import autonomy as autonomy_module
+
     for item in ctx.stewards:
+        status = item.status
+        tier = "human"
+        if status == "pending" and autonomy_module.resolve_mode(ctx.settings, item.entity_type) in (
+            "suggest",
+            "auto",
+        ):
+            status = "pending_ai"
+            tier = "ai"
         ctx.connection.execute(
             """
             INSERT OR IGNORE INTO steward_queue
               (steward_id, entity_type, entity_id, attribute, owner,
                deputy, deadline, fallback, status, decision_id,
-               suggested_action)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               suggested_action, tier)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item.steward_id,
@@ -1470,9 +1487,10 @@ def _write_stewards(ctx: _PersistCtx) -> None:
                 item.deputy,
                 item.deadline.isoformat() if hasattr(item.deadline, "isoformat") else item.deadline,
                 item.fallback,
-                item.status,
+                status,
                 item.decision_id,
                 item.suggested_action,
+                tier,
             ),
         )
 

@@ -37,6 +37,10 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", engine.handleHealth)
+	// Internal reload hook: mosaic-api calls this right after a steward
+	// Accept writes a new taxonomy version, so the immediately following
+	// re-derive sees it without waiting for the ticker.
+	mux.HandleFunc("POST /reload-taxonomies", engine.handleReloadTaxonomies)
 	mux.HandleFunc("POST /derive", engine.handleDerive)
 	// /metrics re-runs Stage 03+04 over cached Stage 02 clusters. It shells
 	// out to manglekit once per cluster, so it needs a much longer write
@@ -162,6 +166,19 @@ func (e *Engine) handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 // handleDerive validates, derives via manglekit, and returns golden facts
 // with proof. Any failure fails closed with no golden facts.
+func (e *Engine) handleReloadTaxonomies(w http.ResponseWriter, _ *http.Request) {
+	if err := e.ReloadTaxonomies(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, failClosedResponse{
+			Verdict:    "denied",
+			ReasonCode: "TAXONOMY_RELOAD_FAILED",
+			Message:    "taxonomy reload failed; previous taxonomies kept: " + err.Error(),
+			FailClosed: true,
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
 func (e *Engine) handleDerive(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	decoder := json.NewDecoder(r.Body)

@@ -77,6 +77,9 @@ async def lifespan(app: FastAPI):
         import worker as worker_module
 
         tasks.append(asyncio.create_task(worker_module.run_jobs_loop(app), name="job-worker"))
+        tasks.append(
+            asyncio.create_task(worker_module.ai_steward_loop(app), name="ai-steward-worker")
+        )
         if settings.inbox_dir:
             tasks.append(asyncio.create_task(worker_module.inbox_loop(app), name="inbox-poller"))
         if settings.analyser_interval_seconds > 0:

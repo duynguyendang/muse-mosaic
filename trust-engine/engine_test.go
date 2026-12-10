@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func validPolicy() Policy {
@@ -450,15 +451,17 @@ func TestTaxonomyReloadsOnlyViaReloadTaxonomies(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(taxDir, "tax-v2.json"), []byte(v2), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Hot path must NOT stat/reload: the new version is invisible until the
-	// background ticker (or SIGHUP) calls ReloadTaxonomies.
+	// The hot path must not stat/reload on every request: within the
+	// throttle window the new version stays invisible.
 	if _, ok := engine.Taxonomy("tax-v2"); ok {
-		t.Fatal("Taxonomy() hot-reloaded on access; expected ticker-only reload")
+		t.Fatal("Taxonomy() hot-reloaded inside the throttle window")
 	}
-	if err := engine.ReloadTaxonomies(); err != nil {
-		t.Fatal(err)
-	}
+	// Once the throttle window expires, the access-path backstop rechecks
+	// (the ticker and SIGHUP remain the primary reload mechanisms).
+	engine.mu.Lock()
+	engine.lastTaxCheck = engine.lastTaxCheck.Add(-time.Second)
+	engine.mu.Unlock()
 	if _, ok := engine.Taxonomy("tax-v2"); !ok {
-		t.Fatal("tax-v2 not loaded after ReloadTaxonomies")
+		t.Fatal("tax-v2 not picked up by the throttled recheck")
 	}
 }

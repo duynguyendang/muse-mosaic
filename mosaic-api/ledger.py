@@ -34,6 +34,10 @@ def init_db(database_path: str | Path) -> None:
     Includes the idempotent v2.4 upgrade: content_sha256 on golden_records.
     Existing ledgers keep serving their rows (NULL hash = legacy, unverified
     but not rejected); new rows always carry the hash.
+
+    Also upgrades steward_queue in place for the two-tier (AI -> Human)
+    steward model: missing tier/ai_* columns are added with safe defaults
+    (tier='human'), so pre-AI rows keep flowing through the human queue.
     """
     schema = SCHEMA_PATH.read_text(encoding="utf-8")
     connection = connect(database_path)
@@ -44,6 +48,21 @@ def init_db(database_path: str | Path) -> None:
         }
         if "content_sha256" not in columns:
             connection.execute("ALTER TABLE golden_records ADD COLUMN content_sha256 TEXT")
+        steward_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(steward_queue)").fetchall()
+        }
+        steward_upgrades = {
+            "tier": "ALTER TABLE steward_queue ADD COLUMN tier TEXT NOT NULL DEFAULT 'human'",
+            "ai_verdict": "ALTER TABLE steward_queue ADD COLUMN ai_verdict TEXT",
+            "ai_rationale": "ALTER TABLE steward_queue ADD COLUMN ai_rationale TEXT",
+            "ai_evidence_ids": "ALTER TABLE steward_queue ADD COLUMN ai_evidence_ids JSON",
+            "audit_sampled": (
+                "ALTER TABLE steward_queue ADD COLUMN audit_sampled INTEGER NOT NULL DEFAULT 0"
+            ),
+        }
+        for column, ddl in steward_upgrades.items():
+            if column not in steward_columns:
+                connection.execute(ddl)
         connection.commit()
     finally:
         connection.close()
@@ -227,9 +246,16 @@ def fetch_pending_stewards(
     database_path: str | Path,
     entity_type: str | None = None,
     entity_id: str | None = None,
+    tier: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Return pending steward items, optionally scoped to one entity."""
-    query = "SELECT * FROM steward_queue WHERE status = 'pending'"
+    """Return human-actionable steward items, optionally scoped/filtered.
+
+    Human-actionable means status 'pending' (legacy human tickets) or
+    'pending_human' (Tier-1 AI escalations awaiting a person); 'pending_ai'
+    rows are with the AI steward and are not listed here. ``tier`` filters
+    by steward tier ('ai' | 'human') when given.
+    """
+    query = "SELECT * FROM steward_queue WHERE status IN ('pending', 'pending_human')"
     params: list[str] = []
     if entity_type is not None:
         query += " AND entity_type = ?"
@@ -237,6 +263,9 @@ def fetch_pending_stewards(
     if entity_id is not None:
         query += " AND entity_id = ?"
         params.append(entity_id)
+    if tier is not None:
+        query += " AND tier = ?"
+        params.append(tier)
     query += " ORDER BY deadline"
     connection = connect(database_path)
     try:
@@ -244,6 +273,133 @@ def fetch_pending_stewards(
     finally:
         connection.close()
     return [dict(row) for row in rows]
+
+
+def fetch_stewards_by_status(
+    database_path: str | Path,
+    statuses: tuple[str, ...],
+    tier: str | None = None,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """Return steward items in any of ``statuses``, oldest deadline first."""
+    if not statuses:
+        return []
+    placeholders = ",".join("?" for _ in statuses)
+    query = f"SELECT * FROM steward_queue WHERE status IN ({placeholders})"
+    params: list[Any] = list(statuses)
+    if tier is not None:
+        query += " AND tier = ?"
+        params.append(tier)
+    query += " ORDER BY deadline LIMIT ?"
+    params.append(int(limit))
+    connection = connect(database_path)
+    try:
+        rows = connection.execute(query, tuple(params)).fetchall()
+    finally:
+        connection.close()
+    return [dict(row) for row in rows]
+
+
+def record_ai_verdict(
+    database_path: str | Path,
+    steward_id: str,
+    *,
+    verdict: str,
+    rationale: str,
+    evidence_ids: list[str],
+    status: str,
+    audit_sampled: bool | None = None,
+) -> bool:
+    """Persist a Tier-1 AI verdict and its investigation on one steward row.
+
+    Sets status + ai_* fields atomically; ``audit_sampled`` is only touched
+    when explicitly given (the breaker denominator must never silently
+    change). Returns False when the item does not exist.
+    """
+    connection = connect(database_path)
+    try:
+        with connection:
+            if audit_sampled is None:
+                cursor = connection.execute(
+                    """
+                    UPDATE steward_queue
+                    SET status = ?, tier = 'ai', ai_verdict = ?, ai_rationale = ?,
+                        ai_evidence_ids = ?
+                    WHERE steward_id = ?
+                    """,
+                    (status, verdict, rationale, json.dumps(evidence_ids), steward_id),
+                )
+            else:
+                cursor = connection.execute(
+                    """
+                    UPDATE steward_queue
+                    SET status = ?, tier = 'ai', ai_verdict = ?, ai_rationale = ?,
+                        ai_evidence_ids = ?, audit_sampled = ?
+                    WHERE steward_id = ?
+                    """,
+                    (
+                        status,
+                        verdict,
+                        rationale,
+                        json.dumps(evidence_ids),
+                        1 if audit_sampled else 0,
+                        steward_id,
+                    ),
+                )
+            return cursor.rowcount > 0
+    finally:
+        connection.close()
+
+
+def ai_overturn_stats(database_path: str | Path) -> dict[str, int]:
+    """Audit-sample overturn numbers for the Tier-1 circuit breaker.
+
+    Denominator: sampled AI-approved items (``audit_sampled=1`` with an AI
+    verdict) whether still resolved or later overturned. Numerator: sampled
+    items a human subsequently rejected or split.
+    """
+    connection = connect(database_path)
+    try:
+        row = connection.execute("""
+            SELECT
+              COALESCE(SUM(CASE WHEN status IN ('rejected', 'split') THEN 1 ELSE 0 END), 0)
+                AS overturned,
+              COUNT(*) AS sampled_total
+            FROM steward_queue
+            WHERE tier = 'ai' AND audit_sampled = 1 AND ai_verdict IS NOT NULL
+            """).fetchone()
+    finally:
+        connection.close()
+    return {"overturned": int(row["overturned"]), "sampled_total": int(row["sampled_total"])}
+
+
+def check_ai_overturn_breaker(
+    database_path: str | Path,
+    *,
+    min_sampled: int = 20,
+    max_overturn_rate: float = 0.02,
+    now_iso: str | None = None,
+) -> bool:
+    """Freeze autonomy durably when sampled AI decisions are being overturned.
+
+    Trips (and persists ``runtime_flags.autonomy_frozen=true``) when at
+    least ``min_sampled`` sampled AI resolutions exist and the human
+    overturn rate strictly exceeds ``max_overturn_rate``. Returns whether
+    the breaker is tripped after this check.
+    """
+    stats = ai_overturn_stats(database_path)
+    total = stats["sampled_total"]
+    if total < min_sampled:
+        return False
+    if stats["overturned"] / total <= max_overturn_rate:
+        return False
+    set_runtime_flag(
+        database_path,
+        "autonomy_frozen",
+        "true",
+        now_iso or datetime.now(UTC).isoformat(),
+    )
+    return True
 
 
 def update_steward_status(database_path: str | Path, steward_id: str, status: str) -> bool:
@@ -280,7 +436,8 @@ def supersede_sibling_stewards(
     try:
         rows = connection.execute(
             "SELECT steward_id FROM steward_queue "
-            "WHERE status = 'pending' AND entity_type = ? AND entity_id = ? "
+            "WHERE status IN ('pending', 'pending_human', 'pending_ai') "
+            "AND entity_type = ? AND entity_id = ? "
             "AND attribute = ? AND steward_id != ?",
             (entity_type, entity_id, attribute, keep_id),
         ).fetchall()
@@ -552,8 +709,8 @@ def upsert_steward_items(database_path: str | Path, items: list[dict[str, Any]])
                     INSERT OR IGNORE INTO steward_queue
                       (steward_id, entity_type, entity_id, attribute, owner,
                        deputy, deadline, fallback, status, decision_id,
-                       suggested_action)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       suggested_action, tier)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item["steward_id"],
@@ -567,6 +724,7 @@ def upsert_steward_items(database_path: str | Path, items: list[dict[str, Any]])
                         item.get("status", "pending"),
                         item["decision_id"],
                         item.get("suggested_action"),
+                        item.get("tier", "human"),
                     ),
                 )
                 inserted += cursor.rowcount

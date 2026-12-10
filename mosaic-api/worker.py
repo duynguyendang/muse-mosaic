@@ -119,6 +119,63 @@ def _move_inbox_file(path: Path, directory: Path) -> None:
     shutil.move(str(path), str(target))
 
 
+async def ai_steward_loop(app) -> None:
+    """Tier-1 AI steward: work 'pending_ai' items off the queue (T7).
+
+    Runs beside the job worker when background tasks are enabled. The loop
+    itself never decides anything inline in a request path: publisher writes
+    'pending_ai' rows, this loop adjudicates them asynchronously and either
+    resolves via steward_service (auto, G1-gated) or escalates to a human
+    with the investigation attached. Any failure escalates to a human too.
+    """
+    import ledger
+    from ai_steward import AiSteward
+    from autonomy import effective_mode, is_frozen
+
+    settings, policies, taxonomies, expected = _app_deps(app)
+    logger.info("ai steward loop started (database=%s)", settings.database_path)
+    try:
+        while True:
+            processed = 0
+            try:
+                items = ledger.fetch_stewards_by_status(
+                    settings.database_path, ("pending_ai",), tier="ai", limit=10
+                )
+                frozen = is_frozen(settings, app.state)
+                for item in items:
+                    mode = effective_mode(settings, item["entity_type"], frozen=frozen)
+                    steward = AiSteward(
+                        settings,
+                        policies,
+                        taxonomies,
+                        expected,
+                        engine_killed=bool(getattr(app.state, "engine_killed", False)),
+                    )
+                    try:
+                        await steward.run_item(item, mode)
+                    except Exception as exc:  # noqa: BLE001 — fail to human, never drop
+                        logger.error(
+                            "ai steward failed on %s; escalating to human: %s",
+                            item["steward_id"],
+                            exc,
+                        )
+                        ledger.record_ai_verdict(
+                            settings.database_path,
+                            item["steward_id"],
+                            verdict="escalate_to_human",
+                            rationale=f"AI steward error ({exc}); escalated to a human.",
+                            evidence_ids=[],
+                            status="pending_human",
+                        )
+                    processed += 1
+            except Exception as exc:  # noqa: BLE001 — the loop must survive
+                logger.error("ai steward iteration failed (non-fatal): %s", exc)
+            await asyncio.sleep(0 if processed else WORKER_IDLE_SECONDS)
+    except asyncio.CancelledError:
+        logger.info("ai steward loop stopped")
+        raise
+
+
 async def analyser_loop(app) -> None:
     """Periodic hygiene run. Disabled when ANALYSER_INTERVAL_SECONDS is 0."""
     from analyser import run_analyser_once
