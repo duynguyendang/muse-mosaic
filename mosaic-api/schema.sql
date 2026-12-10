@@ -232,3 +232,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_merge_proposals_unique
   ON merge_proposals(entity_type, left_cluster, right_cluster);
 CREATE INDEX IF NOT EXISTS idx_merge_proposals_status
   ON merge_proposals(status, created_at);
+
+-- Runtime flags: durable process switches that must survive a restart
+-- (autonomy freeze / kill switch). One row per key, last write wins.
+CREATE TABLE IF NOT EXISTS runtime_flags (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

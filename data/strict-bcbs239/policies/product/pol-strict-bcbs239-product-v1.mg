@@ -63,6 +63,14 @@ detached_winner(A) :- win(F), live(F, A, _, _, _, _, _), detached(F).
 
 tax_term(V) :- json_link("input", "taxonomy", T), json_link(T, "terms", L), json_str(L, _, V).
 
+% G1: AI-steward authority gate. A winning fact whose source is
+% ai-steward publishes only for attributes this policy declares in
+% ai_steward_allowed/1; anything else escalates to a human (G1).
+% ai_steward_allowed("__none__") is the closed-program placeholder
+% for profiles that grant the AI steward no attribute at all.
+ai_steward_allowed("__none__").
+esc(A, "AI_STEWARD_EXCEEDS_AUTHORITY", "G1") :- win(F), live(F, A, _, "ai-steward", _, _, _), !ai_steward_allowed(A).
+
 esc(A, "MISSING_OR_EXPIRED", "R3") :- requested(A), !attr(A).
 esc(A, "NO_AUTHORITY_RANKS", "R4") :- attr(A), !has_matrix(A).
 esc(A, "WINNER_TIE_AMBIGUOUS", "R2") :- attr(A), has_matrix(A), winners_disagree(A), mixed_tie(A).

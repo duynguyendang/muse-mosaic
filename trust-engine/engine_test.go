@@ -304,3 +304,81 @@ func TestSemanticProofsAreInTheClosedVocabulary(t *testing.T) {
 		t.Error("an unknown proof must stay outside the closed vocabulary")
 	}
 }
+
+func boolp(b bool) *bool { return &b }
+
+func TestCanonicalizeRelativeBaseAccepts2030(t *testing.T) {
+	req := DeriveRequest{CandidateFacts: []CandidateFact{
+		{FactID: "f-old", EntityType: "user", EntityID: "P-1", Attribute: "phone",
+			Value: "+1", Source: "sap", SourceID: "s1", AuthorityRank: 1,
+			EventTime: "2030-06-15T09:00:00+07:00", Verified: boolp(true), TTLSeconds: 3600},
+		{FactID: "f-new", EntityType: "user", EntityID: "P-1", Attribute: "phone",
+			Value: "+2", Source: "web", SourceID: "s2", AuthorityRank: 2,
+			EventTime: "2030-06-16T09:00:00+07:00", Verified: boolp(true), TTLSeconds: 3600},
+	}}
+	input, _, err := canonicalize(req, Taxonomy{TaxonomyVersion: "tax-test"})
+	if err != nil {
+		t.Fatalf("2030 facts rejected: %v", err)
+	}
+	if input.NowMin != 1440 {
+		t.Errorf("now_min = %d, want 1440 (one day after the earliest fact)", input.NowMin)
+	}
+	// Steward deadline must be anchored to real event time, not a fixed base.
+	out := mapOutput(req, input, map[string]CandidateFact{}, []outcomeRow{
+		{A: "phone", V: "escalated", X: "AI_STEWARD_EXCEEDS_AUTHORITY", R: "G1"},
+	}, nil, nil)
+	if len(out.StewardQueue) != 1 || !strings.HasPrefix(out.StewardQueue[0].Deadline, "2030-06-17") {
+		t.Errorf("deadline = %+v, want 2030-06-17 (max event + 24h)", out.StewardQueue)
+	}
+}
+
+func TestCanonicalizeRejectsTTLBeyondBound(t *testing.T) {
+	req := DeriveRequest{CandidateFacts: []CandidateFact{
+		{FactID: "f1", EntityType: "user", EntityID: "P-1", Attribute: "phone",
+			Value: "+1", Source: "sap", SourceID: "s1", AuthorityRank: 1,
+			EventTime: "2026-10-27T09:00:00+07:00", Verified: boolp(true),
+			TTLSeconds: 10 * 365 * 86400},
+	}}
+	_, _, err := canonicalize(req, Taxonomy{TaxonomyVersion: "tax-test"})
+	var reqErr *RequestError
+	if !errors.As(err, &reqErr) || reqErr.Code != "INVALID_NUMERIC_RANGE" {
+		t.Fatalf("want INVALID_NUMERIC_RANGE, got %v", err)
+	}
+}
+
+func TestMetricWorkersCappedAt16(t *testing.T) {
+	t.Setenv("METRIC_WORKERS", "")
+	if got := metricWorkers(9999, 100); got != maxMetricWorkers {
+		t.Errorf("metricWorkers(9999,100) = %d, want %d", got, maxMetricWorkers)
+	}
+	if got := metricWorkers(0, 100); got != 4 {
+		t.Errorf("metricWorkers(0,100) = %d, want default 4", got)
+	}
+	if got := metricWorkers(3, 2); got != 2 {
+		t.Errorf("metricWorkers(3,2) = %d, want 2 (cluster count)", got)
+	}
+}
+
+func TestResolvePolicyFileRejectsTraversal(t *testing.T) {
+	e := &Engine{policyDir: repoPolicyDir(t)}
+	for _, tc := range [][2]string{
+		{"user", "../../etc/passwd"},
+		{"../user", "pol-2026-10-27-v1"},
+		{"user", "/etc/passwd"},
+		{"user", "pol/../x"},
+	} {
+		if _, err := e.resolvePolicyFile(tc[0], tc[1]); err == nil {
+			t.Errorf("resolvePolicyFile(%q,%q) accepted traversal", tc[0], tc[1])
+		}
+	}
+}
+
+func TestPrimaryRuleTreatsG1AsMostSevere(t *testing.T) {
+	got := primaryRule([]outcomeRow{
+		{A: "phone", V: "published", X: "f1", R: "R1"},
+		{A: "phone", V: "escalated", X: "AI_STEWARD_EXCEEDS_AUTHORITY", R: "G1"},
+	})
+	if got != "G1" {
+		t.Errorf("primaryRule = %q, want G1", got)
+	}
+}

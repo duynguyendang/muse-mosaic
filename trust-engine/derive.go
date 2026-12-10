@@ -5,9 +5,12 @@ package main
 // and map the outcome rows back to golden facts, conflicts and steward items.
 //
 // Input canonicalization is mechanical, not derivation: event_time (RFC3339)
-// becomes whole minutes since timeBase, expires_min adds the TTL, and
-// evaluation time is the max event_min across the request (hermetic and
-// replayable: identical facts always derive identical verdicts).
+// becomes whole minutes since the earliest fact in the request, expires_min
+// adds the TTL, and evaluation time is the max event_min across the request.
+// Anchoring per-request (instead of a fixed 2026 base) keeps every magnitude
+// inside the mangle number bound for any era: identical facts still derive
+// identical verdicts, and steward deadlines are computed from the real
+// earliest event time carried on the canonical input.
 //
 // The rules themselves (R1 authority wins, R2 escalate ambiguity, R3 expiry
 // is missing, R4 deny weak provenance) live in the versioned .mg policy and
@@ -20,19 +23,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 )
-
-// timeBase anchors minute canonicalization. Chosen so v1 demo dates land at
-// small magnitudes (Oct 2026 is ~430000 minutes after base), inside the
-// mangle number bound. Facts outside the bound are rejected, not wrapped.
-var timeBase = time.Date(2026, time.January, 1, 0, 0, 0, 0, vietnamZone())
-
-func vietnamZone() *time.Location {
-	return time.FixedZone("+07:00", 7*3600)
-}
 
 // deriveFact is the canonical per-fact input sent to mkit eval.
 type deriveFact struct {
@@ -85,6 +80,10 @@ type deriveInput struct {
 	AnchorFact string         `json:"anchor_fact"`
 	Taxonomy   deriveTaxonomy `json:"taxonomy"`
 	NowMin     int64          `json:"now_min"`
+
+	// baseTime is the earliest event time in the request; event_min values
+	// are minutes since it. Unexported so it never reaches manglekit.
+	baseTime time.Time
 }
 
 // GoldenFact is a derived value with its proof attached.
@@ -254,7 +253,13 @@ func canonicalize(request DeriveRequest, taxonomy Taxonomy) (deriveInput, map[st
 	input := deriveInput{}
 	attrSet := map[string]struct{}{}
 
-	var nowMin int64
+	type pendingFact struct {
+		fact      CandidateFact
+		eventTime time.Time
+	}
+	var pending []pendingFact
+	var baseUnix int64
+	var baseLoc *time.Location
 	first := true
 	for _, fact := range request.CandidateFacts {
 		if _, dup := seen[fact.FactID]; dup {
@@ -273,7 +278,20 @@ func canonicalize(request DeriveRequest, taxonomy Taxonomy) (deriveInput, map[st
 				Message: fmt.Sprintf("fact %q ttl_seconds %d is not whole minutes; fail closed", fact.FactID, fact.TTLSeconds),
 			}
 		}
-		eventMin := floorMinutes(eventTime.Unix() - timeBase.Unix())
+		pending = append(pending, pendingFact{fact: fact, eventTime: eventTime})
+		if first || eventTime.Unix() < baseUnix {
+			baseUnix = eventTime.Unix()
+			baseLoc = eventTime.Location()
+			first = false
+		}
+	}
+	if len(pending) > 0 {
+		input.baseTime = time.Unix(baseUnix, 0).In(baseLoc)
+	}
+	var nowMin int64
+	for i, p := range pending {
+		fact := p.fact
+		eventMin := floorMinutes(p.eventTime.Unix() - baseUnix)
 		expiresMin := eventMin + int64(fact.TTLSeconds/60)
 		for _, v := range []int64{eventMin, expiresMin} {
 			if v <= -mangleNumberBound || v >= mangleNumberBound {
@@ -283,9 +301,8 @@ func canonicalize(request DeriveRequest, taxonomy Taxonomy) (deriveInput, map[st
 				}
 			}
 		}
-		if first || eventMin > nowMin {
+		if i == 0 || eventMin > nowMin {
 			nowMin = eventMin
-			first = false
 		}
 		df := deriveFact{
 			FactID:        fact.FactID,
@@ -370,6 +387,12 @@ func floorMinutes(diffSeconds int64) int64 {
 // discovery in loadPolicies. Patterns are globbed because neither the
 // dataset directory nor the profile directory is fixed.
 func (e *Engine) resolvePolicyFile(entityType, policyVersion string) (string, error) {
+	if !validPolicyPathParts(entityType, policyVersion) {
+		return "", &RequestError{
+			Code:    "UNKNOWN_POLICY_VERSION",
+			Message: fmt.Sprintf("policy %s/%s is not a valid policy identifier; fail closed", entityType, policyVersion),
+		}
+	}
 	policyFile := filepath.Join(e.policyDir, entityType, policyVersion+".mg")
 	if _, err := os.Stat(policyFile); err == nil {
 		return policyFile, nil
@@ -391,6 +414,21 @@ func (e *Engine) resolvePolicyFile(entityType, policyVersion string) (string, er
 		Code:    "UNKNOWN_POLICY_VERSION",
 		Message: fmt.Sprintf("policy file %s is missing; fail closed", policyFile),
 	}
+}
+
+// policyVersionPattern accepts shipped version identifiers only: no path
+// separators, no leading dot, no parent references. Combined with the
+// entity slug check this makes filepath.Join traversal impossible.
+var policyVersionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+func validPolicyPathParts(entityType, policyVersion string) bool {
+	if !entitySlug.MatchString(entityType) {
+		return false
+	}
+	if !policyVersionPattern.MatchString(policyVersion) {
+		return false
+	}
+	return !strings.Contains(policyVersion, "..")
 }
 
 // mkitBinary returns the manglekit executable to shell out to.
@@ -505,8 +543,9 @@ func mapOutput(request DeriveRequest, input deriveInput, factsByID map[string]Ca
 		sort.Strings(ids)
 	}
 
-	// Evaluation time in +07:00 for steward deadlines (eval time + 24h).
-	evalTime := timeBase.Add(time.Duration(input.NowMin) * time.Minute)
+	// Evaluation time (earliest fact + now_min, in that fact's zone) anchors
+	// steward deadlines at eval+24h on the real timeline.
+	evalTime := input.baseTime.Add(time.Duration(input.NowMin) * time.Minute)
 	deadline := evalTime.Add(24 * time.Hour).Format(time.RFC3339)
 
 	out := &DeriveOutput{
@@ -628,6 +667,9 @@ func mapOutput(request DeriveRequest, input deriveInput, factsByID map[string]Ca
 // escalation rule present, else the first denial, else R1.
 func primaryRule(outcomes []outcomeRow) string {
 	severity := map[string]int{
+		// G1 = AI steward exceeded its declared authority: most severe, it
+		// outranks every other escalation on the decision.
+		"G1": -1,
 		"R2": 0, "R3": 1, "L1": 2, "C1": 3, "C2": 4, "T1": 5, "R4": 6, "R1": 7,
 		// M1 = multi-valued publish (analytical_mesh). Least severe: it is
 		// reported only when it is the sole rule fired, which is exactly the

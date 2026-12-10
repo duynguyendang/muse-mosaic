@@ -163,6 +163,12 @@ func (e *Engine) EvaluateMetrics(req MetricsRequest) (*MetricsResponse, error) {
 	digestInput := ""
 	for _, entityType := range sortedStringKeys(policyVersions) {
 		version := policyVersions[entityType]
+		if !e.hasPolicy(entityType, version) {
+			return nil, &RequestError{
+				Code:    "UNKNOWN_POLICY_VERSION",
+				Message: fmt.Sprintf("no policy %q for entity_type %q; fail closed", version, entityType),
+			}
+		}
 		hash, err := e.PolicyHash(entityType, version)
 		if err != nil {
 			return nil, err
@@ -174,13 +180,7 @@ func (e *Engine) EvaluateMetrics(req MetricsRequest) (*MetricsResponse, error) {
 	policyHash := hex.EncodeToString(combined[:])
 
 	started := time.Now()
-	workers := req.Concurrency
-	if workers <= 0 {
-		workers = defaultMetricWorkers()
-	}
-	if workers > len(req.Clusters) {
-		workers = len(req.Clusters)
-	}
+	workers := metricWorkers(req.Concurrency, len(req.Clusters))
 
 	results := make([]ClusterMetrics, len(req.Clusters))
 	errs := make([]ClusterError, len(req.Clusters))
@@ -512,6 +512,44 @@ func defaultMetricWorkers() int {
 		}
 	}
 	return n
+}
+
+// maxMetricWorkers hard-caps subprocess fan-out regardless of the caller's
+// requested concurrency or METRIC_WORKERS: each worker spawns one mkit
+// process per cluster, so an unbounded value is a self-DoS.
+const maxMetricWorkers = 16
+
+// metricWorkers resolves the effective fan-out for one evaluation:
+// caller request (or the env default), capped at maxMetricWorkers and at
+// the number of clusters.
+func metricWorkers(requested, clusters int) int {
+	workers := requested
+	if workers <= 0 {
+		workers = defaultMetricWorkers()
+	}
+	if workers > maxMetricWorkers {
+		workers = maxMetricWorkers
+	}
+	if workers > clusters {
+		workers = clusters
+	}
+	if workers < 1 {
+		workers = 1
+	}
+	return workers
+}
+
+// hasPolicy reports whether a loaded policy exists for the pair, so
+// /metrics fails closed before hashing files for unknown versions.
+func (e *Engine) hasPolicy(entityType, policyVersion string) bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	byVersion, ok := e.policies[entityType]
+	if !ok {
+		return false
+	}
+	_, ok = byVersion[policyVersion]
+	return ok
 }
 
 // policyFor resolves the loaded Policy for an entity type + version, so rank

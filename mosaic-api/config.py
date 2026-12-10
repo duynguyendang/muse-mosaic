@@ -210,8 +210,9 @@ class Settings:
     # "token" (default, single name tokens) or "rarest_pair" (also token pairs + address).
     muse_blocking_mode: str = "token"
     muse_blocking_max_block: int = 0  # 0 = built-in default (50 clusters per blocking key)
-    # When set, every state-changing request (POST/PUT/PATCH/DELETE) must carry
-    # "Authorization: Bearer <token>". Empty = open (local dev only).
+    # When set, every API request (reads included: /export, /golden, /explain
+    # and /steward carry PII) must carry "Authorization: Bearer <token>".
+    # Only GET /health and the static shell are exempt. Empty = open (local dev only).
     api_token: str = ""
     job_max_attempts: int = 3
     muse_job_token_budget: int = 0
@@ -223,6 +224,9 @@ class Settings:
     steward_webhook_secret: str = ""
     ingest_webhook_secret: str = ""
     enable_background_tasks: bool = True
+    # Demo-only engine kill switch routes (/demo/engine/*). Default off:
+    # production must not ship a "pretend the engine is down" endpoint.
+    enable_demo_routes: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -345,6 +349,9 @@ class Settings:
             ingest_webhook_secret=get("INGEST_WEBHOOK_SECRET"),
             enable_background_tasks=_parse_bool(
                 get("ENABLE_BACKGROUND_TASKS") or "true", "ENABLE_BACKGROUND_TASKS"
+            ),
+            enable_demo_routes=_parse_bool(
+                get("ENABLE_DEMO_ROUTES") or "false", "ENABLE_DEMO_ROUTES"
             ),
         )
 

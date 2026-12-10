@@ -116,7 +116,7 @@ def _composed_policy_dir() -> Path:
     for entity in ("user", "product"):
         dest = base / entity
         dest.mkdir(exist_ok=True)
-        for profile in ("retail-balanced", "analytical-mesh"):
+        for profile in ("retail-balanced", "analytical-mesh", "strict-bcbs239"):
             staged = ROOT / "data" / profile / "policies" / entity
             if staged.is_dir():
                 for path in staged.glob("*"):
@@ -341,6 +341,7 @@ def make_api_client(te_derive_url: str, tmp_path, matching_service_url: str | No
         manglekit_bin="",
         database_path=str(Path(tmp_path) / "mosaic.db"),
         enable_background_tasks=False,
+        enable_demo_routes=True,
     )
     if matching_service_url:
         settings = dataclasses.replace(settings, matching_service_url=matching_service_url)

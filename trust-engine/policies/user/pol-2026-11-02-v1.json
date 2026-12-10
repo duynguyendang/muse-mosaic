@@ -60,8 +60,7 @@
     "I1",
     "S1",
     "S2",
-    "S3"
-  ],
+    "S3", "G1"],
   "thresholds": {
     "low_confidence": "demo parameter, reviewed once before recording",
     "borderline_band": {

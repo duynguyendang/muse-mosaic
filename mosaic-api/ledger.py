@@ -734,3 +734,37 @@ def _proposal_row(row) -> dict[str, Any]:
         except json.JSONDecodeError:
             record[key] = []
     return record
+
+
+# ---------------------------------------------------------------------------
+# Runtime flags: durable switches (autonomy freeze) that survive restarts.
+# ---------------------------------------------------------------------------
+
+
+def get_runtime_flag(database_path: str | Path, key: str) -> str | None:
+    """Return the persisted value for one runtime flag, or None."""
+    init_db(database_path)
+    connection = connect(database_path)
+    try:
+        row = connection.execute("SELECT value FROM runtime_flags WHERE key = ?", (key,)).fetchone()
+    finally:
+        connection.close()
+    return row["value"] if row is not None else None
+
+
+def set_runtime_flag(database_path: str | Path, key: str, value: str, updated_at: str) -> None:
+    """Persist one runtime flag (last write wins)."""
+    init_db(database_path)
+    connection = connect(database_path)
+    try:
+        with connection:
+            connection.execute(
+                """
+                INSERT INTO runtime_flags (key, value, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value,
+                                               updated_at = excluded.updated_at
+                """,
+                (key, value, updated_at),
+            )
+    finally:
+        connection.close()

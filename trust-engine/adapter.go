@@ -358,13 +358,25 @@ func validateTaxonomy(taxonomy Taxonomy) error {
 }
 
 // Taxonomy returns the loaded taxonomy for a version, hot-reloading first.
+// The common case (directory unchanged) takes only a read lock: the
+// fingerprint stat happens outside the lock so concurrent derives never
+// queue behind an exclusive reload. Only an actual directory change pays
+// for the write lock.
 func (e *Engine) Taxonomy(version string) (Taxonomy, bool) {
+	e.mu.RLock()
+	taxonomy, ok := e.taxonomies[version]
+	fingerprint := e.taxFingerprint
+	loaded := len(e.taxonomies) > 0
+	e.mu.RUnlock()
+	if current, err := taxonomyFingerprint(e.taxonomyDir); err == nil && loaded && current == fingerprint {
+		return taxonomy, ok
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if err := e.reloadTaxonomies(); err != nil {
 		return Taxonomy{}, false
 	}
-	taxonomy, ok := e.taxonomies[version]
+	taxonomy, ok = e.taxonomies[version]
 	return taxonomy, ok
 }
 
