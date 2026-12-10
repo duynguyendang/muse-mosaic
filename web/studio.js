@@ -107,6 +107,7 @@
   const state = {
     summary: null,
     pending: null,
+    aiResolved: null,
     health: null,
     jobs: null,
     kaggle: null,
@@ -1282,8 +1283,108 @@
     renderPolicyStage();
     renderInvariants(v);
     renderDispatch(v);
+    renderStewardQueue();
     renderFooter(v);
     state.lastSync = new Date();
+  }
+
+  // ---------------------------------------------------------------------
+  // Steward queue, two tiers (T13)
+  // ---------------------------------------------------------------------
+  function stewardEvidence(item) {
+    let ids = item.ai_evidence_ids;
+    if (typeof ids === "string") {
+      try {
+        ids = JSON.parse(ids);
+      } catch {
+        ids = [];
+      }
+    }
+    return Array.isArray(ids) ? ids : [];
+  }
+
+  function stewardCard(item, tier) {
+    const evidence = stewardEvidence(item);
+    const g1Blocked =
+      (item.ai_rationale || "").includes("AI_STEWARD_EXCEEDS_AUTHORITY") ||
+      (item.ai_rationale || "").includes("G1");
+    const badges = [];
+    if (item.tier === "ai") badges.push("AI Tier-1");
+    if (item.ai_verdict) badges.push(`AI: ${item.ai_verdict}`);
+    if (Number(item.audit_sampled) === 1) badges.push("Audit Sample");
+    if (g1Blocked) badges.push("Blocked by G1");
+    const badgeHtml = badges
+      .map(
+        (b) =>
+          `<span class="px-1.5 py-0.5 rounded bg-surface-panel border border-border-subtle font-code-sm text-code-sm font-semibold text-text-primary">${escapeHtml(b)}</span>`
+      )
+      .join(" ");
+    const buttons =
+      tier === 1
+        ? `<button type="button" data-steward-action="overturn" data-steward-id="${escapeHtml(item.steward_id)}" class="px-2 py-1 rounded bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Overturn</button>
+           <button type="button" data-steward-action="split" data-steward-id="${escapeHtml(item.steward_id)}" class="px-2 py-1 rounded bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Split</button>`
+        : `<button type="button" data-steward-action="approve" data-steward-id="${escapeHtml(item.steward_id)}" class="px-2 py-1 rounded bg-primary text-on-primary font-code-sm text-code-sm font-semibold">Approve</button>
+           <button type="button" data-steward-action="reject" data-steward-id="${escapeHtml(item.steward_id)}" class="px-2 py-1 rounded bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Reject</button>`;
+    return `<div class="p-space-sm rounded bg-surface-panel border border-border-subtle space-y-1">
+      <div class="flex flex-wrap items-center gap-1 font-code-sm text-code-sm">
+        <span class="font-bold text-text-primary">${escapeHtml(item.entity_type)}/${escapeHtml(item.entity_id)}</span>
+        <span class="text-text-muted">· ${escapeHtml(item.attribute)} · ${escapeHtml(item.status)}</span>
+        ${badgeHtml}
+      </div>
+      ${item.ai_rationale ? `<div class="font-caption-micro text-caption-micro text-text-body whitespace-pre-wrap break-words">${escapeHtml(item.ai_rationale)}</div>` : ""}
+      ${evidence.length ? `<div class="font-caption-micro text-caption-micro text-text-muted break-words">Evidence: ${evidence.map((e) => escapeHtml(String(e))).join(", ")}</div>` : ""}
+      ${item.fallback ? `<div class="font-caption-micro text-caption-micro text-status-warning-deep">${escapeHtml(item.fallback)}</div>` : ""}
+      <div class="flex gap-1 pt-1">${buttons}</div>
+    </div>`;
+  }
+
+  function renderStewardQueue() {
+    const tier1List = $("tier1-ai-list");
+    const tier2List = $("tier2-human-list");
+    if (!tier1List || !tier2List) return;
+    const tier1 = state.aiResolved && Array.isArray(state.aiResolved.pending) ? state.aiResolved.pending : [];
+    const tier2 = state.pending && Array.isArray(state.pending.pending) ? state.pending.pending : [];
+    $("tier1-count").textContent = String(tier1.length);
+    $("tier2-count").textContent = String(tier2.length);
+    tier1List.innerHTML = tier1.length
+      ? tier1.map((item) => stewardCard(item, 1)).join("")
+      : `<div class="font-caption-micro text-caption-micro text-text-muted">No AI-resolved items.</div>`;
+    tier2List.innerHTML = tier2.length
+      ? tier2.map((item) => stewardCard(item, 2)).join("")
+      : `<div class="font-caption-micro text-caption-micro text-text-muted">No human-actionable items.</div>`;
+  }
+
+  async function stewardAction(action, stewardId) {
+    try {
+      if (action === "approve") {
+        const value = window.prompt(`Value to approve for ${stewardId}:`);
+        if (!value) return;
+        await api(`/steward/${encodeURIComponent(stewardId)}/approve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ value }),
+        });
+        toast("Steward approval recorded; re-derivation published.", "ok");
+      } else if (action === "split") {
+        const raw = window.prompt(`Restore which golden version for ${stewardId}?`);
+        const version = Number.parseInt(raw || "", 10);
+        if (!Number.isInteger(version) || version < 1) return;
+        await api(`/steward/${encodeURIComponent(stewardId)}/split`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ restore_version: version }),
+        });
+        toast("Split applied; prior golden version restored.", "ok");
+      } else {
+        // reject (Tier-2) and overturn (Tier-1) share the reject endpoint;
+        // overturning a sampled AI resolution feeds the audit breaker.
+        await api(`/steward/${encodeURIComponent(stewardId)}/reject`, { method: "POST" });
+        toast(action === "overturn" ? "AI decision overturned." : "Steward rejection recorded.", "ok");
+      }
+      await loadAll();
+    } catch (error) {
+      toast(`Steward action failed: ${error.message}`, "err");
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -1295,14 +1396,16 @@
       api("/steward/pending"),
       api("/health"),
       api("/jobs?limit=20"),
+      api("/steward/pending?status=ai_resolved&tier=ai"),
     ];
     if (!state.kaggleTried) tasks.push(api("/datasets/kaggle"));
 
     const results = await Promise.allSettled(tasks);
-    const [summary, pending, health, jobs, kaggle] = results;
+    const [summary, pending, health, jobs, aiResolved, kaggle] = results;
 
     if (summary.status === "fulfilled") state.summary = summary.value;
     if (pending.status === "fulfilled") state.pending = pending.value;
+    if (aiResolved.status === "fulfilled") state.aiResolved = aiResolved.value;
     if (health.status === "fulfilled") state.health = health.value;
     if (jobs.status === "fulfilled") state.jobs = jobs.value;
     if (kaggle) {
@@ -2183,6 +2286,17 @@
     if (bcbs) bcbs.addEventListener("click", downloadManifest);
     const graph = $("btn-graph-push");
     if (graph) graph.addEventListener("click", exportGoldens);
+
+    const stewardQueue = $("steward-queue");
+    if (stewardQueue) {
+      stewardQueue.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-steward-action]");
+        if (!button) return;
+        stewardAction(button.dataset.stewardAction, button.dataset.stewardId);
+      });
+    }
+    const stewardRefresh = $("steward-refresh");
+    if (stewardRefresh) stewardRefresh.addEventListener("click", () => loadAll().catch(() => render()));
 
     const pill = $("dataset-pill");
     if (pill) pill.addEventListener("click", openSourceModal);

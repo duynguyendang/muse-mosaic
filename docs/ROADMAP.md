@@ -14,6 +14,29 @@ from the routine loop without weakening the trust boundary.
 
 ## 0. Where we are
 
+**AI-steward refactor Blocks A–E landed on `dev` (2026-12-10)** — see
+`docs/plans/2026-12-10-ai-steward-refactor-plan.md` for the T1–T14 checklist.
+Headlines: the trust-engine evaluates Manglekit **in-process** via the SDK
+(fresh engine per derive, local `%d` flattener — the old ~694-day numeric
+bound is gone); a single model (`LLM_MODEL`, muse-spark) drives every
+governance hook (`WONDER_MODEL_ID` is read-and-ignored with a warning); the
+steward queue is two-tier — `pending_ai` items are worked asynchronously by
+the Tier-1 AI steward (`ai_steward.py`, 4 read-only tools, closed verdict
+schema, dry-run against the real engine first) whose approvals still have to
+survive the Datalog **G1** authority gate (`phone` blocked under
+`retail_balanced`, everything blocked under `strict_bcbs239`), while humans
+work `pending_human` with the AI investigation attached; sampled AI
+resolutions overturned by humans feed a durable freeze breaker (>2% over
+≥20 samples). G5 induction v1 mines accepted/rejected merge labels plus
+unmapped categorical values into taxonomy-synonym drafts, Shadow-Replays
+them through `/metrics` + `/derive`, and promotes only through a human gate
+(support > counterexamples, replay available) — canary/auto-promote and
+PolicySpec-file promotion remain future work. Incremental matching
+(`POST /match/incremental`, deterministic blocking against supplied existing
+rows) and a thin MCP trust gate (`mcp-server/`) are in; the Studio renders
+the two-tier queue. Verification: 475 passed, 1 pre-existing environment
+failure (Olist raw dataset absent locally).
+
 **G1-lite and G2-lite landed on branch `g1-g2-slice`** (2026-11-03): identity
 fields map through taxonomy aliases before clustering, a read-only mapping panel
 shows what was found, `MUSE_BLOCKING_MODE=rarest_pair` blocks on token pairs and

@@ -144,7 +144,7 @@ def test_noop_change_is_reported_not_called_compiled(client):
     assert r.json()["status"] == "no_change"
 
 
-# --- multi-model channel: Wonder maps when pinned, Muse falls back ----------
+# --- single-model channel: LLM_MODEL drives the live proposer --------------
 
 
 def _live_settings(**overrides) -> Settings:
@@ -152,22 +152,20 @@ def _live_settings(**overrides) -> Settings:
         use_mock_muse=False,
         meta_model_api_key="test-key",
         muse_model_id="muse-test-1",
-        wonder_model_id="",
         database_path="/tmp/copilot-test.db",
         enable_background_tasks=False,
     )
     return dataclasses.replace(base, **overrides) if overrides else base
 
 
-def test_propose_channel_splits_wonder_and_muse():
-    from policy_copilot import propose_channel
+def test_proposer_channel_uses_single_model():
+    from policy_copilot import proposer_channel
 
-    assert propose_channel(Settings()) == ("", "mock")
-    assert propose_channel(_live_settings()) == ("muse-test-1", "live")
-    assert propose_channel(_live_settings(wonder_model_id="wonder-2")) == ("wonder-2", "wonder")
+    assert proposer_channel(Settings()) == ("", "mock")
+    assert proposer_channel(_live_settings()) == ("muse-test-1", "live")
 
 
-def test_live_propose_routes_to_the_pinned_wonder(monkeypatch):
+def test_live_propose_routes_to_the_single_model(monkeypatch):
     import meta_client
 
     seen: list[dict] = []
@@ -187,18 +185,14 @@ def test_live_propose_routes_to_the_pinned_wonder(monkeypatch):
     monkeypatch.setattr(meta_client, "chat_json", fake_chat_json)
     from policy_copilot import live_propose
 
-    spec, usage = asyncio.run(
-        live_propose(
-            _live_settings(wonder_model_id="wonder-2"), "trust crm most", "retail_balanced"
-        )
-    )
+    spec, usage = asyncio.run(live_propose(_live_settings(), "trust crm most", "retail_balanced"))
     assert spec.source_tiers == {"crm": 3}
-    assert [call["model"] for call in seen] == ["wonder-2"]
+    assert [call["model"] for call in seen] == ["muse-test-1"]
     assert seen[0]["reasoning_effort"] == "low"
     assert usage == {"total_tokens": 11}  # usage flows to the run log
 
 
-def test_live_propose_falls_back_to_muse_without_wonder(monkeypatch):
+def test_live_propose_multivalued_via_single_model(monkeypatch):
     import meta_client
 
     seen: list[dict] = []
@@ -225,7 +219,7 @@ def test_live_propose_falls_back_to_muse_without_wonder(monkeypatch):
     assert [call["model"] for call in seen] == ["muse-test-1"]
 
 
-def test_draft_labels_the_wonder_channel(monkeypatch):
+def test_draft_labels_the_live_channel(monkeypatch):
     import policy_copilot
 
     async def fake_propose(settings, instruction, base_profile):
@@ -243,14 +237,8 @@ def test_draft_labels_the_wonder_channel(monkeypatch):
         "verify_with_engine",
         lambda horn: {"engine_available": True, "compiles": True, "error": None},
     )
-    out = asyncio.run(
-        policy_copilot.draft(
-            _live_settings(wonder_model_id="wonder-2"),
-            "trust crm most",
-            "retail_balanced",
-        )
-    )
-    assert out["proposer"] == "wonder"
+    out = asyncio.run(policy_copilot.draft(_live_settings(), "trust crm most", "retail_balanced"))
+    assert out["proposer"] == "live"
     assert out["status"] == "compiled"
     assert out["usage"] == {"total_tokens": 5}  # cost reaches the report
     assert out["applied"] is False

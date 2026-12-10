@@ -94,7 +94,16 @@ CREATE TABLE IF NOT EXISTS steward_queue (
   fallback TEXT NOT NULL,
   status TEXT NOT NULL,
   decision_id TEXT NOT NULL,
-  suggested_action TEXT
+  suggested_action TEXT,
+  -- Two-tier stewardship (AI Tier-1 -> Human Tier-2). Tier-1 items start
+  -- 'pending_ai'; the AI steward resolves them ('ai_resolved') or escalates
+  -- them ('pending_human') with its investigation attached. Default 'human'
+  -- keeps pre-AI rows and legacy items on the original human path.
+  tier TEXT NOT NULL DEFAULT 'human',
+  ai_verdict TEXT,
+  ai_rationale TEXT,
+  ai_evidence_ids JSON,
+  audit_sampled INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS tombstones (
@@ -232,3 +241,36 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_merge_proposals_unique
   ON merge_proposals(entity_type, left_cluster, right_cluster);
 CREATE INDEX IF NOT EXISTS idx_merge_proposals_status
   ON merge_proposals(status, created_at);
+
+-- Runtime flags: durable process switches that must survive a restart
+-- (autonomy freeze / kill switch). One row per key, last write wins.
+CREATE TABLE IF NOT EXISTS runtime_flags (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- G5 rule-induction drafts: proposed closed-vocabulary changes (today:
+-- taxonomy synonyms) with their Shadow Replay evidence. A draft is inert
+-- until a human promotes it; promotion writes a new taxonomy version.
+CREATE TABLE IF NOT EXISTS induction_drafts (
+  draft_id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  attribute TEXT NOT NULL,
+  from_value TEXT NOT NULL,
+  to_value TEXT NOT NULL,
+  support INTEGER NOT NULL DEFAULT 0,
+  counterexamples INTEGER NOT NULL DEFAULT 0,
+  proposer TEXT NOT NULL DEFAULT 'rules',
+  rationale TEXT,
+  shadow JSON,
+  status TEXT NOT NULL DEFAULT 'draft',
+  taxonomy_version TEXT,
+  promoted_by TEXT,
+  promoted_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_induction_status
+  ON induction_drafts(status, created_at);

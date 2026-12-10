@@ -43,7 +43,6 @@ services:
       USE_MOCK_MUSE: ${USE_MOCK_MUSE:-true}
       META_MODEL_API_KEY: ${META_MODEL_API_KEY:-}
       MUSE_MODEL_ID: ${MUSE_MODEL_ID:-}
-      WONDER_MODEL_ID: ${WONDER_MODEL_ID:-}
       SPLINK_ENABLED: ${SPLINK_ENABLED:-true}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
       EMBEDDING_VERSION: ${EMBEDDING_VERSION:-}
@@ -53,7 +52,8 @@ services:
       MANGLEKIT_BIN: ${MANGLEKIT_BIN:-}
       TAXONOMY_DIR: /app/taxonomy
       DATABASE_PATH: /app/state/mosaic.db
-      AUTONOMY_MODE: ${AUTONOMY_MODE:-manual}
+      AUTONOMY_MODE: ${AUTONOMY_MODE:-off}
+      ENABLE_DEMO_ROUTES: ${ENABLE_DEMO_ROUTES:-false}
       JOB_MAX_ATTEMPTS: ${JOB_MAX_ATTEMPTS:-3}
       MUSE_JOB_TOKEN_BUDGET: ${MUSE_JOB_TOKEN_BUDGET:-0}
       MUSE_DAILY_TOKEN_BUDGET: ${MUSE_DAILY_TOKEN_BUDGET:-0}
@@ -80,6 +80,8 @@ services:
       start_period: 10s
     depends_on:
       trust-engine:
+        condition: service_healthy
+      matching-engine:
         condition: service_healthy
     restart: unless-stopped
 

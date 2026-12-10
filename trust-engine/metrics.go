@@ -12,6 +12,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -163,6 +164,12 @@ func (e *Engine) EvaluateMetrics(req MetricsRequest) (*MetricsResponse, error) {
 	digestInput := ""
 	for _, entityType := range sortedStringKeys(policyVersions) {
 		version := policyVersions[entityType]
+		if !e.hasPolicy(entityType, version) {
+			return nil, &RequestError{
+				Code:    "UNKNOWN_POLICY_VERSION",
+				Message: fmt.Sprintf("no policy %q for entity_type %q; fail closed", version, entityType),
+			}
+		}
 		hash, err := e.PolicyHash(entityType, version)
 		if err != nil {
 			return nil, err
@@ -174,13 +181,7 @@ func (e *Engine) EvaluateMetrics(req MetricsRequest) (*MetricsResponse, error) {
 	policyHash := hex.EncodeToString(combined[:])
 
 	started := time.Now()
-	workers := req.Concurrency
-	if workers <= 0 {
-		workers = defaultMetricWorkers()
-	}
-	if workers > len(req.Clusters) {
-		workers = len(req.Clusters)
-	}
+	workers := metricWorkers(req.Concurrency, len(req.Clusters))
 
 	results := make([]ClusterMetrics, len(req.Clusters))
 	errs := make([]ClusterError, len(req.Clusters))
@@ -446,34 +447,21 @@ type metricRow struct {
 	R   string `json:"R"`
 }
 
-// runMetricQuery stages the canonicalized input and runs the single
-// `metric` query. One subprocess per cluster, returning verdicts + links.
+// runMetricQuery runs the single `metric` query for one cluster, in-process
+// by default (CLI subprocess only under TRUST_EVAL_MODE=cli).
 func (e *Engine) runMetricQuery(request DeriveRequest, input deriveInput) ([]outcomeRow, []verifiedLinkRow, error) {
-	mkitBin := mkitBinary()
 	policyFile, err := e.resolvePolicyFile(request.EntityType, request.PolicyVersion)
 	if err != nil {
 		return nil, nil, err
 	}
-	payload, err := json.Marshal(input)
-	if err != nil {
-		return nil, nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot encode derive input"}
+	var rows []metricRow
+	if evalMode() == "cli" {
+		rows, err = e.runMetricQueryCLI(policyFile, input)
+	} else {
+		rows, err = e.runMetricQueryInProcess(policyFile, input)
 	}
-	dir, err := os.MkdirTemp("", "mosaic-metrics-")
-	if err != nil {
-		return nil, nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot stage derive input"}
-	}
-	defer os.RemoveAll(dir)
-	dataFile := dir + string(os.PathSeparator) + "input.json"
-	if err := os.WriteFile(dataFile, payload, 0o600); err != nil {
-		return nil, nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot stage derive input"}
-	}
-	raw, err := runEval(mkitBin, policyFile, dataFile, "metric(Tag, A, V, X, R)")
 	if err != nil {
 		return nil, nil, err
-	}
-	var rows []metricRow
-	if err := json.Unmarshal(raw, &rows); err != nil {
-		return nil, nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot parse manglekit metric: " + err.Error()}
 	}
 	var outcomes []outcomeRow
 	var links []verifiedLinkRow
@@ -488,6 +476,54 @@ func (e *Engine) runMetricQuery(request DeriveRequest, input deriveInput) ([]out
 		}
 	}
 	return outcomes, links, nil
+}
+
+func (e *Engine) runMetricQueryInProcess(policyFile string, input deriveInput) ([]metricRow, error) {
+	policyBytes, err := os.ReadFile(policyFile)
+	if err != nil {
+		return nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot read policy file: " + err.Error()}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deriveTimeout)
+	defer cancel()
+	eng, err := newEvalSession(ctx, policyBytes, input)
+	if err != nil {
+		return nil, engineRequestError(err)
+	}
+	maps, err := eng.Query(ctx, nil, "metric(Tag, A, V, X, R)")
+	if err != nil {
+		return nil, engineRequestError(err)
+	}
+	rows, err := rowsFromMaps[metricRow](maps)
+	if err != nil {
+		return nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot parse manglekit metric: " + err.Error()}
+	}
+	return rows, nil
+}
+
+func (e *Engine) runMetricQueryCLI(policyFile string, input deriveInput) ([]metricRow, error) {
+	mkitBin := mkitBinary()
+	payload, err := json.Marshal(input)
+	if err != nil {
+		return nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot encode derive input"}
+	}
+	dir, err := os.MkdirTemp("", "mosaic-metrics-")
+	if err != nil {
+		return nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot stage derive input"}
+	}
+	defer os.RemoveAll(dir)
+	dataFile := dir + string(os.PathSeparator) + "input.json"
+	if err := os.WriteFile(dataFile, payload, 0o600); err != nil {
+		return nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot stage derive input"}
+	}
+	raw, err := runEval(mkitBin, policyFile, dataFile, "metric(Tag, A, V, X, R)")
+	if err != nil {
+		return nil, err
+	}
+	var rows []metricRow
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot parse manglekit metric: " + err.Error()}
+	}
+	return rows, nil
 }
 
 func sortedKeys(m map[string]bool) []string {
@@ -512,6 +548,44 @@ func defaultMetricWorkers() int {
 		}
 	}
 	return n
+}
+
+// maxMetricWorkers hard-caps subprocess fan-out regardless of the caller's
+// requested concurrency or METRIC_WORKERS: each worker spawns one mkit
+// process per cluster, so an unbounded value is a self-DoS.
+const maxMetricWorkers = 16
+
+// metricWorkers resolves the effective fan-out for one evaluation:
+// caller request (or the env default), capped at maxMetricWorkers and at
+// the number of clusters.
+func metricWorkers(requested, clusters int) int {
+	workers := requested
+	if workers <= 0 {
+		workers = defaultMetricWorkers()
+	}
+	if workers > maxMetricWorkers {
+		workers = maxMetricWorkers
+	}
+	if workers > clusters {
+		workers = clusters
+	}
+	if workers < 1 {
+		workers = 1
+	}
+	return workers
+}
+
+// hasPolicy reports whether a loaded policy exists for the pair, so
+// /metrics fails closed before hashing files for unknown versions.
+func (e *Engine) hasPolicy(entityType, policyVersion string) bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	byVersion, ok := e.policies[entityType]
+	if !ok {
+		return false
+	}
+	_, ok = byVersion[policyVersion]
+	return ok
 }
 
 // policyFor resolves the loaded Policy for an entity type + version, so rank

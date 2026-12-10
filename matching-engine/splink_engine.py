@@ -30,6 +30,7 @@ from shared.splink_core import (  # noqa: E402
     blocking_rules,
     comparisons,
     connected_components,
+    run_incremental,
     run_match,
 )
 
@@ -42,5 +43,6 @@ __all__ = [
     "blocking_rules",
     "comparisons",
     "connected_components",
+    "run_incremental",
     "run_match",
 ]

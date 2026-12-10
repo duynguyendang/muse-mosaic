@@ -13,6 +13,9 @@ from routes.deps import logger
 
 router = APIRouter()
 
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+_UPLOAD_CHUNK_BYTES = 1024 * 1024
+
 
 @router.post("/upload")
 async def upload(request: Request) -> dict[str, Any]:
@@ -25,7 +28,17 @@ async def upload(request: Request) -> dict[str, Any]:
     file = form.get("file")
     if file is None or not hasattr(file, "filename") or not hasattr(file, "read"):
         raise HTTPException(status_code=422, detail="multipart field 'file' is required")
-    raw = (await file.read()).decode("utf-8", errors="replace")
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(_UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="upload too large")
+        chunks.append(chunk)
+    raw = b"".join(chunks).decode("utf-8", errors="replace")
     try:
         fragments, rejected = parse_upload(file.filename or "upload.json", raw)
     except ValueError as exc:

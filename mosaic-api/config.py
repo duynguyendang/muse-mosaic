@@ -7,6 +7,7 @@ is missing, startup fails rather than guessing.
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -138,7 +139,6 @@ class Settings:
     meta_model_api_key: str = ""
     meta_model_api_base_url: str = ""
     muse_model_id: str = ""
-    wonder_model_id: str = ""
     splink_enabled: bool = True
     matching_service_url: str = "http://127.0.0.1:8081"
     embedding_model: str = ""
@@ -210,8 +210,9 @@ class Settings:
     # "token" (default, single name tokens) or "rarest_pair" (also token pairs + address).
     muse_blocking_mode: str = "token"
     muse_blocking_max_block: int = 0  # 0 = built-in default (50 clusters per blocking key)
-    # When set, every state-changing request (POST/PUT/PATCH/DELETE) must carry
-    # "Authorization: Bearer <token>". Empty = open (local dev only).
+    # When set, every API request (reads included: /export, /golden, /explain
+    # and /steward carry PII) must carry "Authorization: Bearer <token>".
+    # Only GET /health and the static shell are exempt. Empty = open (local dev only).
     api_token: str = ""
     job_max_attempts: int = 3
     muse_job_token_budget: int = 0
@@ -223,6 +224,9 @@ class Settings:
     steward_webhook_secret: str = ""
     ingest_webhook_secret: str = ""
     enable_background_tasks: bool = True
+    # Demo-only engine kill switch routes (/demo/engine/*). Default off:
+    # production must not ship a "pretend the engine is down" endpoint.
+    enable_demo_routes: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -249,6 +253,11 @@ class Settings:
             get_any("LLM_BASE_URL", "OPENAI_BASE_URL", "META_MODEL_API_BASE_URL")
             or "https://api.openai.com/v1"
         )
+        if get("WONDER_MODEL_ID"):
+            logging.getLogger(__name__).warning(
+                "WONDER_MODEL_ID is set but ignored: mosaic-api runs a single "
+                "model (LLM_MODEL / muse-spark) for every governance hook."
+            )
         llm_mock_raw = get_any("LLM_MOCK_MODE", "USE_MOCK_MUSE") or "true"
 
         return cls(
@@ -256,7 +265,6 @@ class Settings:
             meta_model_api_key=get_any("LLM_API_KEY", "OPENAI_API_KEY", "META_MODEL_API_KEY"),
             meta_model_api_base_url=llm_base_url,
             muse_model_id=get_any("LLM_MODEL", "OPENAI_MODEL", "MUSE_MODEL_ID"),
-            wonder_model_id=get("WONDER_MODEL_ID"),
             splink_enabled=_parse_bool(get("SPLINK_ENABLED") or "true", "SPLINK_ENABLED"),
             matching_service_url=get("MATCHING_ENGINE_URL") or "http://127.0.0.1:8081",
             embedding_model=get("EMBEDDING_MODEL"),
@@ -345,6 +353,9 @@ class Settings:
             ingest_webhook_secret=get("INGEST_WEBHOOK_SECRET"),
             enable_background_tasks=_parse_bool(
                 get("ENABLE_BACKGROUND_TASKS") or "true", "ENABLE_BACKGROUND_TASKS"
+            ),
+            enable_demo_routes=_parse_bool(
+                get("ENABLE_DEMO_ROUTES") or "false", "ENABLE_DEMO_ROUTES"
             ),
         )
 

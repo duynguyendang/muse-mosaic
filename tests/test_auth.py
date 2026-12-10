@@ -1,4 +1,4 @@
-"""MOSAIC_API_TOKEN gates every state-changing request; reads stay open."""
+"""MOSAIC_API_TOKEN gates every API request; only /health + static stay open."""
 
 from __future__ import annotations
 
@@ -32,7 +32,12 @@ def test_wrong_token_is_401_and_right_token_passes(tmp_path):
 
 
 def test_reads_stay_open_when_token_set(tmp_path):
-    assert _client(tmp_path, "s3cret").get("/health").status_code == 200
+    c = _client(tmp_path, "s3cret")
+    assert c.get("/health").status_code == 200
+    assert c.get("/").status_code == 200
+    # PII-bearing reads are NOT open when a token is configured.
+    assert c.get("/export/user").status_code == 401
+    assert c.get("/golden/user/P-001").status_code == 401
 
 
 def test_no_token_configured_keeps_dev_behaviour(tmp_path):

@@ -23,24 +23,18 @@ import (
 const (
 	// AdapterState is surfaced on /health so callers cannot mistake this
 	// scaffold for a working deriver.
-	AdapterState = "manglekit-subprocess"
+	AdapterState = "manglekit-inprocess"
 
 	entityTypeUser    = "user"
 	entityTypeProduct = "product"
 
-	// ManglekitVersion is the pinned manglekit release the derive path shells
-	// out to. /health reports it so callers can verify the exact binary the
-	// policy adapter was verified against.
+	// ManglekitVersion is the pinned manglekit release linked into the
+	// derive path (see go.mod). /health reports it so callers can verify
+	// the exact library version the policy adapter was verified against.
 	ManglekitVersion = "v0.0.0-20260330150740-81e7572ffb31"
 
-	// deriveTimeout bounds one derive request (two mkit eval calls).
+	// deriveTimeout bounds one derive request (in-process queries).
 	deriveTimeout = 15 * time.Second
-
-	// mangleNumberBound documents a hard limit of the mangle number lexer:
-	// it cannot parse scientific notation, and the JSON flattener prints
-	// numbers with %g, so any numeric input with abs(value) >= 1e6 arrives
-	// unparseable. Requests outside the bound are rejected fail-closed.
-	mangleNumberBound = 1000000
 )
 
 var attributePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -142,7 +136,13 @@ type Engine struct {
 	activeVersion  map[string]string
 	taxonomies     map[string]Taxonomy
 	taxFingerprint string
+	// lastTaxCheck throttles the access-path taxonomy recheck: at most one
+	// directory stat per taxCheckInterval regardless of request volume.
+	// The background ticker (main.go) remains the primary reload mechanism.
+	lastTaxCheck time.Time
 }
+
+const taxCheckInterval = 250 * time.Millisecond
 
 // loadPolicies reads and validates every policy JSON for the v1 entity
 // types from policyDir. It builds fresh maps and never mutates the Engine,
@@ -357,15 +357,38 @@ func validateTaxonomy(taxonomy Taxonomy) error {
 	return nil
 }
 
-// Taxonomy returns the loaded taxonomy for a version, hot-reloading first.
+// Taxonomy returns the loaded taxonomy for a version. The common case takes
+// only a read lock: the background ticker (and SIGHUP) own reloading. As a
+// backstop for flows that write a taxonomy version and immediately
+// re-derive (steward Accept), a throttled recheck runs at most once per
+// taxCheckInterval — directory stats stay O(1) per interval, never
+// proportional to request count.
 func (e *Engine) Taxonomy(version string) (Taxonomy, bool) {
+	e.mu.RLock()
+	taxonomy, ok := e.taxonomies[version]
+	stale := time.Since(e.lastTaxCheck) >= taxCheckInterval
+	e.mu.RUnlock()
+	if stale && e.mu.TryLock() {
+		if time.Since(e.lastTaxCheck) >= taxCheckInterval {
+			_ = e.reloadTaxonomies()
+			e.lastTaxCheck = time.Now()
+		}
+		taxonomy, ok = e.taxonomies[version]
+		e.mu.Unlock()
+	}
+	return taxonomy, ok
+}
+
+// ReloadTaxonomies re-scans the taxonomy directory under the write lock and
+// swaps in any new steward-accepted versions. Unchanged directories are a
+// cheap fingerprint match; on error the previously loaded taxonomies stay
+// in force (same keep-last-good contract as ReloadPolicies).
+func (e *Engine) ReloadTaxonomies() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if err := e.reloadTaxonomies(); err != nil {
-		return Taxonomy{}, false
-	}
-	taxonomy, ok := e.taxonomies[version]
-	return taxonomy, ok
+	err := e.reloadTaxonomies()
+	e.lastTaxCheck = time.Now()
+	return err
 }
 
 func validatePolicy(directoryEntityType string, policy Policy) error {

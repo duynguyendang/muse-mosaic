@@ -31,9 +31,33 @@ router = APIRouter()
 
 _ENGINE_VERSION = "muse-mosaic-v1"
 
+# SQLite bound variable count varies by build (999 on old builds, 32766 on
+# new ones); querying IN (...) in batches of 500 stays safely under both.
+_SQLITE_IN_BATCH = 500
+
+
+def _batched(values: list, size: int = _SQLITE_IN_BATCH):
+    """Yield successive slices of ``values`` of at most ``size`` items."""
+    for start in range(0, len(values), size):
+        yield values[start : start + size]
+
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _csv_safe(value: Any) -> str:
+    """Neutralise spreadsheet formula injection in exported cells.
+
+    A cell whose first non-space character is ``=``, ``+``, ``-`` or ``@``
+    (or which starts with a tab/CR control) is executed as a formula by
+    spreadsheet readers; prefix it with a single quote so it stays text.
+    """
+    text = "" if value is None else str(value)
+    stripped = text.lstrip(" ")
+    if stripped[:1] in ("=", "+", "-", "@") or text[:1] in ("\t", "\r"):
+        return "'" + text
+    return text
 
 
 def _parse_scope(scope: str) -> tuple[bool, bool]:
@@ -84,12 +108,17 @@ def _lineage_for(golden: dict[str, Any], facts: dict[str, dict]) -> dict[str, An
     return lineage
 
 
-def _traps_for(database_path: str, golden: dict[str, Any], facts: dict[str, dict]) -> list[dict]:
+def _traps_for(
+    database_path: str, golden: dict[str, Any], facts: dict[str, dict], conflicts=None
+) -> list[dict]:
     traps = []
-    try:
-        conflicts = ledger.fetch_conflicts_by_decision(database_path, golden.get("decision_id", ""))
-    except (ValueError, KeyError):
-        conflicts = []
+    if conflicts is None:
+        try:
+            conflicts = ledger.fetch_conflicts_by_decision(
+                database_path, golden.get("decision_id", "")
+            )
+        except (ValueError, KeyError):
+            conflicts = []
     for conflict in conflicts:
         if (conflict.get("rule_fired") or "") != "L1":
             continue
@@ -111,8 +140,12 @@ def _record_for(
     golden: dict[str, Any],
     verify_base: str,
     include_tombstones: bool,
+    facts: dict[str, dict] | None = None,
+    conflicts=None,
+    tombstone_rows=None,
 ) -> dict[str, Any]:
-    facts = _facts_by_id(database_path, golden["entity_type"], golden["entity_id"])
+    if facts is None:
+        facts = _facts_by_id(database_path, golden["entity_type"], golden["entity_id"])
     record = {
         "entity_type": golden["entity_type"],
         "entity_id": golden["entity_id"],
@@ -123,13 +156,17 @@ def _record_for(
             for attr, field in (golden.get("attributes") or {}).items()
         },
         "lineage_per_field": _lineage_for(golden, facts),
-        "excluded_traps": _traps_for(database_path, golden, facts),
+        "excluded_traps": _traps_for(database_path, golden, facts, conflicts),
         "verify_url": f"{verify_base}/verify/{golden['decision_id']}",
         "policy_version": golden.get("policy_version"),
         "taxonomy_version": golden.get("taxonomy_version"),
     }
     if include_tombstones:
-        tombstones = ledger.fetch_tombstones_for_golden(database_path, golden["golden_id"])
+        tombstones = (
+            tombstone_rows
+            if tombstone_rows is not None
+            else ledger.fetch_tombstones_for_golden(database_path, golden["golden_id"])
+        )
         record["tombstones"] = [
             {
                 "loser_fact_id": row["loser_fact_id"],
@@ -193,22 +230,112 @@ def _flatten_record(record: dict[str, Any]) -> dict[str, Any]:
 def _records_for_scope(
     database_path: str, entity_type: str, entity_id: str | None, scope: str, verify_base: str
 ) -> tuple[list[dict[str, Any]], bool]:
+    """Assemble the export scope with ONE connection and bulk queries.
+
+    The previous shape opened a fresh connection per entity (latest golden,
+    facts, conflicts, tombstones each), so a batch export cost O(N)
+    connections. Everything below is fetched grouped by entity/decision/
+    golden on a single connection and assembled in memory.
+    """
     include_escalated, include_tombstones = _parse_scope(scope)
     records: list[dict[str, Any]] = []
-    if entity_id is not None:
-        golden = ledger.fetch_latest_golden(database_path, entity_type, entity_id)
-        if golden is None:
+    entity_clause = " AND entity_id = ?" if entity_id is not None else ""
+    entity_params: tuple = (entity_id,) if entity_id is not None else ()
+    connection = ledger.connect(database_path)
+    try:
+        golden_rows = connection.execute(
+            f"""
+            SELECT g.golden_id, g.entity_type, g.entity_id, g.version, g.attributes,
+                   g.decision_id, g.policy_version, g.taxonomy_version,
+                   g.content_sha256, g.created_at, g.updated_at
+            FROM golden_records g
+            JOIN (
+                SELECT entity_type, entity_id, MAX(version) AS mv
+                FROM golden_records
+                WHERE entity_type = ?{entity_clause}
+                GROUP BY entity_type, entity_id
+            ) latest
+              ON latest.entity_type = g.entity_type
+             AND latest.entity_id = g.entity_id
+             AND latest.mv = g.version
+            ORDER BY g.entity_id
+            """,
+            (entity_type, *entity_params),
+        ).fetchall()
+        goldens = []
+        for row in golden_rows:
+            golden = dict(row)
+            golden["attributes"] = json.loads(golden["attributes"])
+            goldens.append(golden)
+        if entity_id is not None and not goldens:
             raise HTTPException(
                 status_code=404, detail=f"no golden record for {entity_type}/{entity_id}"
             )
-        records.append(_record_for(database_path, golden, verify_base, include_tombstones))
-        pending = ledger.fetch_pending_stewards(database_path, entity_type, entity_id)
-    else:
-        for _, eid in ledger.fetch_entities(database_path):
-            golden = ledger.fetch_latest_golden(database_path, entity_type, eid)
-            if golden is not None:
-                records.append(_record_for(database_path, golden, verify_base, include_tombstones))
-        pending = ledger.fetch_pending_stewards(database_path, entity_type, None)
+
+        facts_by_entity: dict[tuple[str, str], dict[str, dict]] = {}
+        for row in connection.execute(
+            f"SELECT * FROM candidate_facts WHERE entity_type = ?{entity_clause}",
+            (entity_type, *entity_params),
+        ).fetchall():
+            fact_row = dict(row)
+            key = (fact_row["entity_type"], fact_row["entity_id"])
+            facts_by_entity.setdefault(key, {})[fact_row["fact_id"]] = fact_row
+
+        conflicts_by_decision: dict[str, list[dict[str, Any]]] = {}
+        decision_ids = sorted({g["decision_id"] for g in goldens if g.get("decision_id")})
+        for batch in _batched(decision_ids):
+            placeholders = ",".join("?" for _ in batch)
+            for row in connection.execute(
+                f"SELECT * FROM conflicts WHERE decision_id IN ({placeholders}) "
+                "ORDER BY attribute",
+                tuple(batch),
+            ).fetchall():
+                conflict = dict(row)
+                try:
+                    conflict["fact_ids"] = json.loads(conflict["fact_ids"])
+                except (ValueError, TypeError):
+                    conflict["fact_ids"] = []
+                conflicts_by_decision.setdefault(conflict["decision_id"], []).append(conflict)
+
+        tombstones_by_golden: dict[str, list[dict[str, Any]]] = {}
+        if include_tombstones and goldens:
+            golden_ids = [g["golden_id"] for g in goldens]
+            for batch in _batched(golden_ids):
+                placeholders = ",".join("?" for _ in batch)
+                for row in connection.execute(
+                    f"SELECT * FROM tombstones WHERE survivor_golden_id IN ({placeholders}) "
+                    "ORDER BY tombstone_id",
+                    tuple(batch),
+                ).fetchall():
+                    tombstone = dict(row)
+                    tombstones_by_golden.setdefault(tombstone["survivor_golden_id"], []).append(
+                        tombstone
+                    )
+
+        pending = [
+            dict(row)
+            for row in connection.execute(
+                "SELECT * FROM steward_queue WHERE status IN ('pending', 'pending_human') "
+                f"AND entity_type = ?{entity_clause} ORDER BY deadline",
+                (entity_type, *entity_params),
+            ).fetchall()
+        ]
+    finally:
+        connection.close()
+
+    for golden in goldens:
+        entity_key = (golden["entity_type"], golden["entity_id"])
+        records.append(
+            _record_for(
+                database_path,
+                golden,
+                verify_base,
+                include_tombstones,
+                facts=facts_by_entity.get(entity_key, {}),
+                conflicts=conflicts_by_decision.get(golden.get("decision_id", ""), []),
+                tombstone_rows=tombstones_by_golden.get(golden["golden_id"], []),
+            )
+        )
     warned = False
     if include_escalated:
         for item in pending:
@@ -341,9 +468,7 @@ def _serve_records(
         writer = csv.DictWriter(buffer, fieldnames=columns, extrasaction="ignore")
         writer.writeheader()
         for row in flat:
-            writer.writerow(
-                {key: ("" if row.get(key) is None else row.get(key)) for key in columns}
-            )
+            writer.writerow({key: _csv_safe(row.get(key)) for key in columns})
         return _download(buffer.getvalue().encode(), f"{stem}.csv", "text/csv", headers)
     if fmt == "parquet":
         try:

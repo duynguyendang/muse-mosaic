@@ -4,19 +4,32 @@ GET  /api/v1/autonomy/status   — current freeze state, per-entity modes, break
 POST /api/v1/autonomy/freeze   — freeze every auto-apply without stopping reads
 POST /api/v1/autonomy/unfreeze — release the freeze
 
-Process-local, defaults to off; a restart always recovers. Non-GET calls are
-gated by the same token middleware as every other mutating route when
-MOSAIC_API_TOKEN is set.
+The freeze is persisted in the ledger (runtime_flags.autonomy_frozen) so a
+restart does NOT silently unfreeze auto-apply; AUTONOMY_KILL_SWITCH=true
+also starts frozen. Unfreeze is an explicit, authenticated act.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
+import ledger
 from config import Settings
 from fastapi import APIRouter, Request
 
 router = APIRouter()
+
+FREEZE_FLAG_KEY = "autonomy_frozen"
+
+
+def _persist_frozen(settings: Settings, frozen: bool) -> None:
+    ledger.set_runtime_flag(
+        settings.database_path,
+        FREEZE_FLAG_KEY,
+        "true" if frozen else "false",
+        datetime.now(UTC).isoformat(),
+    )
 
 
 def _status(settings: Settings, app_state: Any) -> dict[str, Any]:
@@ -31,7 +44,7 @@ def _status(settings: Settings, app_state: Any) -> dict[str, Any]:
             "entity_run_failed (outage / output rejected)",
         ],
         "audit_rate": getattr(settings, "autonomy_audit_rate", 0.01),
-        "note": "freeze demotes auto -> shadow; a restart recovers",
+        "note": "freeze demotes auto -> shadow; persisted across restarts",
     }
 
 
@@ -43,11 +56,15 @@ def autonomy_status(request: Request) -> dict[str, Any]:
 
 @router.post("/api/v1/autonomy/freeze")
 def autonomy_freeze(request: Request) -> dict[str, Any]:
+    current: Settings = request.app.state.settings
     request.app.state.autonomy_frozen = True
-    return {**_status(request.app.state.settings, request.app.state), "frozen": True}
+    _persist_frozen(current, True)
+    return {**_status(current, request.app.state), "frozen": True}
 
 
 @router.post("/api/v1/autonomy/unfreeze")
 def autonomy_unfreeze(request: Request) -> dict[str, Any]:
+    current: Settings = request.app.state.settings
     request.app.state.autonomy_frozen = False
-    return {**_status(request.app.state.settings, request.app.state), "frozen": False}
+    _persist_frozen(current, False)
+    return {**_status(current, request.app.state), "frozen": False}

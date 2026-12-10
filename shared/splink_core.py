@@ -76,6 +76,98 @@ def blocking_rule_for(rows_by_id: dict[str, dict[str, Any]], left: str, right: s
     return "+".join(shared)
 
 
+def run_incremental(
+    new_rows: list[dict[str, Any]],
+    existing_rows: list[dict[str, Any]],
+    *,
+    threshold: float,
+    blocking: list[str],
+    unique_id: str = "fragment_id",
+    max_candidates_per_row: int = 200,
+) -> dict[str, Any]:
+    """Score new records against existing ones; report only affected clusters.
+
+    Matching-engine stays stateless (no persisted Splink model across
+    requests), so the incremental equivalent of the batch path is:
+    prefilter existing rows sharing an exact blocking-column value with a
+    new row (the same deterministic rules `run_match` links on), then
+    report the connected components that touch a new row. EM training on a
+    1-record increment is degenerate and is deliberately skipped; pairs
+    carry `match_probability=None` / `meets_threshold=True` per the batch
+    convention (exact proof proposed, gate decides). Candidates per new
+    row are capped deterministically so a pathological block (e.g. a
+    shared phone number on thousands of rows) cannot fan out unbounded.
+    """
+    if not new_rows:
+        return {
+            "status": STATUS_OK,
+            "affected_clusters": [],
+            "pairs": [],
+            "detail": "no new rows",
+            "candidates_considered": 0,
+        }
+    columns = blocking or ["email", "phone", "order_id"]
+    new_ids = {row.get(unique_id) for row in new_rows}
+    existing_by_id = {row.get(unique_id): row for row in existing_rows if row.get(unique_id)}
+    pair_keys: set[tuple[str, str]] = set()
+    candidates: set[Any] = set()
+    for new_row in new_rows:
+        matched: list[Any] = []
+        for existing_id in sorted(existing_by_id):
+            existing = existing_by_id[existing_id]
+            if existing_id in new_ids:
+                continue
+            if any(new_row.get(col) and new_row.get(col) == existing.get(col) for col in columns):
+                matched.append(existing_id)
+        for existing_id in matched[:max_candidates_per_row]:
+            candidates.add(existing_id)
+            pair_keys.add(
+                (
+                    min(str(new_row.get(unique_id)), str(existing_id)),
+                    max(str(new_row.get(unique_id)), str(existing_id)),
+                )
+            )
+    rows_by_id = {row.get(unique_id): row for row in new_rows + existing_rows}
+    subset_ids = sorted(new_ids | candidates)
+    components = connected_components(subset_ids, pair_keys)
+    affected = []
+    for component in components:
+        members = component["member_ids"]
+        new_members = [m for m in members if m in new_ids]
+        existing_members = [m for m in members if m not in new_ids]
+        if not new_members or not existing_members:
+            continue
+        affected.append(
+            {
+                "cluster_id": component["cluster_id"],
+                "member_ids": members,
+                "new_member_ids": sorted(new_members),
+            }
+        )
+    pairs = [
+        {
+            "left": left,
+            "right": right,
+            "match_weight": None,
+            "match_probability": None,
+            "meets_threshold": True,
+            "blocking_rule": blocking_rule_for(rows_by_id, left, right),
+            "proposer": "SplinkIncremental",
+        }
+        for left, right in sorted(pair_keys)
+    ]
+    return {
+        "status": STATUS_OK,
+        "affected_clusters": affected,
+        "pairs": pairs,
+        "detail": (
+            f"{len(affected)} affected clusters, {len(pairs)} pairs "
+            f"({len(candidates)} existing candidates in scope)"
+        ),
+        "candidates_considered": len(candidates),
+    }
+
+
 def run_match(
     rows: list[dict[str, Any]],
     *,

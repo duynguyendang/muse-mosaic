@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func validPolicy() Policy {
@@ -302,5 +303,165 @@ func TestSemanticProofsAreInTheClosedVocabulary(t *testing.T) {
 	}
 	if linkProofs["semantic_name"] {
 		t.Error("an unknown proof must stay outside the closed vocabulary")
+	}
+}
+
+func boolp(b bool) *bool { return &b }
+
+func TestCanonicalizeRelativeBaseAccepts2030(t *testing.T) {
+	req := DeriveRequest{CandidateFacts: []CandidateFact{
+		{FactID: "f-old", EntityType: "user", EntityID: "P-1", Attribute: "phone",
+			Value: "+1", Source: "sap", SourceID: "s1", AuthorityRank: 1,
+			EventTime: "2030-06-15T09:00:00+07:00", Verified: boolp(true), TTLSeconds: 3600},
+		{FactID: "f-new", EntityType: "user", EntityID: "P-1", Attribute: "phone",
+			Value: "+2", Source: "web", SourceID: "s2", AuthorityRank: 2,
+			EventTime: "2030-06-16T09:00:00+07:00", Verified: boolp(true), TTLSeconds: 3600},
+	}}
+	input, _, err := canonicalize(req, Taxonomy{TaxonomyVersion: "tax-test"})
+	if err != nil {
+		t.Fatalf("2030 facts rejected: %v", err)
+	}
+	if input.NowMin != 1440 {
+		t.Errorf("now_min = %d, want 1440 (one day after the earliest fact)", input.NowMin)
+	}
+	// Steward deadline must be anchored to real event time, not a fixed base.
+	out := mapOutput(req, input, map[string]CandidateFact{}, []outcomeRow{
+		{A: "phone", V: "escalated", X: "AI_STEWARD_EXCEEDS_AUTHORITY", R: "G1"},
+	}, nil, nil)
+	if len(out.StewardQueue) != 1 || !strings.HasPrefix(out.StewardQueue[0].Deadline, "2030-06-17") {
+		t.Errorf("deadline = %+v, want 2030-06-17 (max event + 24h)", out.StewardQueue)
+	}
+}
+
+func TestCanonicalizeAcceptsLongSpanAndTTL(t *testing.T) {
+	// Facts 4 years apart plus a 10-year TTL: magnitudes far beyond the old
+	// 1e6 bound. In-process evaluation formats integers with %d, so this
+	// canonicalizes cleanly.
+	req := DeriveRequest{CandidateFacts: []CandidateFact{
+		{FactID: "f-old", EntityType: "user", EntityID: "P-1", Attribute: "phone",
+			Value: "+1", Source: "sap-like", SourceID: "s1", AuthorityRank: 1,
+			EventTime: "2026-10-27T09:00:00+07:00", Verified: boolp(true),
+			TTLSeconds: 10 * 365 * 86400},
+		{FactID: "f-new", EntityType: "user", EntityID: "P-1", Attribute: "phone",
+			Value: "+2", Source: "salesforce-like", SourceID: "s2", AuthorityRank: 2,
+			EventTime: "2030-10-27T09:00:00+07:00", Verified: boolp(true), TTLSeconds: 3600},
+	}}
+	input, _, err := canonicalize(req, Taxonomy{TaxonomyVersion: "tax-test"})
+	if err != nil {
+		t.Fatalf("long-span facts rejected: %v", err)
+	}
+	if input.NowMin <= mangleLegacyBound {
+		t.Errorf("now_min = %d, want > %d for a 4-year span", input.NowMin, mangleLegacyBound)
+	}
+	if input.Facts[0].ExpiresMin <= mangleLegacyBound {
+		t.Errorf("expires_min = %d, want > %d for a 10-year TTL", input.Facts[0].ExpiresMin, mangleLegacyBound)
+	}
+}
+
+// mangleLegacyBound is the pre-in-process %g serializer limit documented for
+// regression tests only; production code no longer enforces it.
+const mangleLegacyBound = 1000000
+
+func TestInProcessDeriveLongSpanPublishes(t *testing.T) {
+	taxDir, err := filepath.Abs("../data/mock/taxonomy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(taxDir); err != nil {
+		t.Skipf("no taxonomy dir: %v", err)
+	}
+	engine, err := NewEngine(repoPolicyDir(t), taxDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := DeriveRequest{
+		DecisionID: "dec-span", EntityType: "user", EntityID: "P-001",
+		IdempotencyKey: "idem-span", PayloadHash: "hash-span",
+		PolicyVersion: "pol-2026-10-27-v1", TaxonomyVersion: "tax-user-2026-10-27-v1",
+		CandidateFacts: []CandidateFact{
+			{FactID: "f-old", EntityType: "user", EntityID: "P-001", Attribute: "phone",
+				Value: "+84-old", Source: "salesforce-like", SourceID: "s2", AuthorityRank: 2,
+				EventTime: "2026-10-27T09:00:00+07:00", Verified: boolp(true),
+				TTLSeconds: 10 * 365 * 86400},
+			{FactID: "f-win", EntityType: "user", EntityID: "P-001", Attribute: "phone",
+				Value: "+84-new", Source: "sap-like", SourceID: "s1", AuthorityRank: 1,
+				EventTime: "2030-10-27T09:00:00+07:00", Verified: boolp(true), TTLSeconds: 3600},
+		},
+	}
+	out, err := engine.Derive(req)
+	if err != nil {
+		t.Fatalf("derive over 4-year span failed: %v", err)
+	}
+	if out.Verdict != "published" || len(out.GoldenFacts) != 1 || out.GoldenFacts[0].WinnerFactID != "f-win" {
+		t.Fatalf("want published f-win, got %+v", out)
+	}
+}
+
+func TestMetricWorkersCappedAt16(t *testing.T) {
+	t.Setenv("METRIC_WORKERS", "")
+	if got := metricWorkers(9999, 100); got != maxMetricWorkers {
+		t.Errorf("metricWorkers(9999,100) = %d, want %d", got, maxMetricWorkers)
+	}
+	if got := metricWorkers(0, 100); got != 4 {
+		t.Errorf("metricWorkers(0,100) = %d, want default 4", got)
+	}
+	if got := metricWorkers(3, 2); got != 2 {
+		t.Errorf("metricWorkers(3,2) = %d, want 2 (cluster count)", got)
+	}
+}
+
+func TestResolvePolicyFileRejectsTraversal(t *testing.T) {
+	e := &Engine{policyDir: repoPolicyDir(t)}
+	for _, tc := range [][2]string{
+		{"user", "../../etc/passwd"},
+		{"../user", "pol-2026-10-27-v1"},
+		{"user", "/etc/passwd"},
+		{"user", "pol/../x"},
+	} {
+		if _, err := e.resolvePolicyFile(tc[0], tc[1]); err == nil {
+			t.Errorf("resolvePolicyFile(%q,%q) accepted traversal", tc[0], tc[1])
+		}
+	}
+}
+
+func TestPrimaryRuleTreatsG1AsMostSevere(t *testing.T) {
+	got := primaryRule([]outcomeRow{
+		{A: "phone", V: "published", X: "f1", R: "R1"},
+		{A: "phone", V: "escalated", X: "AI_STEWARD_EXCEEDS_AUTHORITY", R: "G1"},
+	})
+	if got != "G1" {
+		t.Errorf("primaryRule = %q, want G1", got)
+	}
+}
+
+func TestTaxonomyReloadsOnlyViaReloadTaxonomies(t *testing.T) {
+	taxDir := t.TempDir()
+	engine := &Engine{taxonomyDir: taxDir, taxonomies: map[string]Taxonomy{}}
+	v1 := `{"taxonomy_version":"tax-v1","entity_type":"user","attribute_aliases":{},"terms":[]}`
+	if err := os.WriteFile(filepath.Join(taxDir, "tax-v1.json"), []byte(v1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.ReloadTaxonomies(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := engine.Taxonomy("tax-v1"); !ok {
+		t.Fatal("tax-v1 not loaded after ReloadTaxonomies")
+	}
+	v2 := `{"taxonomy_version":"tax-v2","entity_type":"user","attribute_aliases":{},"terms":[]}`
+	if err := os.WriteFile(filepath.Join(taxDir, "tax-v2.json"), []byte(v2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The hot path must not stat/reload on every request: within the
+	// throttle window the new version stays invisible.
+	if _, ok := engine.Taxonomy("tax-v2"); ok {
+		t.Fatal("Taxonomy() hot-reloaded inside the throttle window")
+	}
+	// Once the throttle window expires, the access-path backstop rechecks
+	// (the ticker and SIGHUP remain the primary reload mechanisms).
+	engine.mu.Lock()
+	engine.lastTaxCheck = engine.lastTaxCheck.Add(-time.Second)
+	engine.mu.Unlock()
+	if _, ok := engine.Taxonomy("tax-v2"); !ok {
+		t.Fatal("tax-v2 not picked up by the throttled recheck")
 	}
 }

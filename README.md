@@ -19,8 +19,8 @@ When an AI agent executes a refund, dispatches an order, or delivers a one-time 
 - **The "Guessing" Hazard:** Traditional LLMs or fuzzy heuristics make plausible guesses. If an AI agent acts on a guessed record, it leaks data or refunds the wrong account.
 
 **Muse Mosaic solves this through a strict, fail-closed division of labor:**
-> **Splink proposes at scale. Muse proposes semantic meaning. The Trust Engine deterministically decides.**  
-> *No model output is ever published directly.*
+> **Splink proposes at scale. muse-spark proposes meaning and investigates as a Tier-1 AI Steward. The Trust Engine deterministically decides.**  
+> *No model output is ever published directly — an `ai-steward` fact still has to survive the Datalog G1 authority gate.*
 
 | System Output | Meaning | Downstream Action |
 | :--- | :--- | :--- |
@@ -76,7 +76,7 @@ Policies are written as declarative Datalog Horn clauses (`.mg` + `.json`). Swit
 ### Prerequisites
 - Python 3.12+
 - Go 1.25+
-- Pinned `mkit` binary (or use Docker)
+- (Optional) Pinned `mkit` binary only for Policy Copilot compile checks and the `TRUST_EVAL_MODE=cli` fallback — the trust-engine evaluates Manglekit **in-process** by default, no binary or temp files involved.
 
 ### Run with Docker Compose
 ```bash
@@ -91,9 +91,9 @@ Open **http://localhost:8000** to access the interactive Autonomous Data Assembl
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r mosaic-api/requirements-dev.txt
 
-# 2. Terminal 1: Trust Engine (Go)
+# 2. Terminal 1: Trust Engine (Go, in-process Manglekit)
 cd trust-engine
-MANGLEKIT_BIN=/path/to/mkit POLICY_DIR=./policies TAXONOMY_DIR=../data/mock/taxonomy go run .
+POLICY_DIR=./policies TAXONOMY_DIR=../data/mock/taxonomy go run .
 
 # 3. Terminal 2: Splink Matching Engine
 cd matching-engine && uvicorn main:app --port 8081
@@ -106,7 +106,7 @@ cd mosaic-api && USE_MOCK_MUSE=true uvicorn main:app --reload --port 8000
 
 ## Key Verified Benchmarks
 
-Comprehensive verified benchmark results across 444 automated tests:
+Comprehensive verified benchmark results across 483 automated tests:
 
 - **Semantic Disambiguation (10,000 entities, 4,496 pairs):**
   - *Standard string rules:* 255/600 recovered, **116 false merges**.
@@ -127,9 +127,11 @@ Comprehensive verified benchmark results across 444 automated tests:
   - O(V+E) monotonic fixpoint evaluated in **9 milliseconds**.
 - **Human Steward Touch:**
   - **0.0% manual touch** needed on clean runs; automatic fail-closed isolation on conflicts.
-- **Multi-Model Orchestration, verified live (2026-11-06):**
-  - Muse (`MUSE_MODEL_ID`) carries the wide-bandwidth work: the shortlist and the 18.5k-pair judge. **Wonder (`muse-wonder-1.0`)** carries deep governance reasoning at 1–3 calls per run: the Policy Copilot maps natural language into the closed `PolicySpec` vocabulary (time-window instructions are refused, live), and escalations return a steward adjudication note — never a publish, never a winner.
-  - Verified in 3 calls / 2,288 tokens with `mkit` compiling the drafted change: [`docs/runs/20261106T051617Z-wonder-45b168156cb9.json`](docs/runs/20261106T051617Z-wonder-45b168156cb9.json). Both models stay under the deterministic control of Manglekit Datalog — neither writes Datalog, publishes, or overrides the engine.
+- **Single-model governance (1 model, `muse-spark`):**
+  - One model (`LLM_MODEL`) carries every governance hook: the wide-bandwidth semantic judge, the Policy Copilot mapping natural language into the closed `PolicySpec` vocabulary (time-window instructions are refused, live), escalation adjudication notes, and the **Tier-1 AI Steward** below. Verified in 3 calls / 2,288 tokens with `mkit` compiling the drafted change: [`docs/runs/20261106T051617Z-wonder-45b168156cb9.json`](docs/runs/20261106T051617Z-wonder-45b168156cb9.json) (historical two-model run log; the harness is now `scripts/verify_model.py`). The model stays under the deterministic control of Manglekit Datalog — it never writes Datalog, publishes, or overrides the engine.
+- **Tier-1 AI Steward + G5 induction (2026-12-10):**
+  - Escalations enter a `pending_ai` queue worked asynchronously by the AI steward (`ai_steward.py`): four read-only ledger tools, a closed verdict schema, a hard dry-run against the real engine first — rule **G1** blocks it from approving critical attributes (e.g. `phone`) under `retail_balanced` and everything under `strict_bcbs239`, downgrading to a human with the investigation attached. Human overturns of sampled AI resolutions feed a circuit breaker (>2% over ≥20 sampled → durable freeze).
+  - G5 induction (`rule_induction.py`) mines accepted/rejected merge labels + unmapped categorical values into taxonomy-synonym drafts, Shadow-Replays them through the trust-engine, and only a human promotion writes the new taxonomy version — after which the next batch publishes with zero LLM calls.
 
 *(Full benchmark logs and methodology: [`docs/TEST-REPORT.md`](docs/TEST-REPORT.md))*
 
@@ -140,14 +142,23 @@ Comprehensive verified benchmark results across 444 automated tests:
 - **Video Walkthrough (YouTube):** [Watch the 3-minute Demo Walkthrough on YouTube](https://www.youtube.com/watch?v=dA8yXEgUzsA)
 - **Interactive Architecture Slide:** Open [`web/intro.html`](web/intro.html) locally or directly via the Studio.
 
+### 3-minute demo script (2026-12-10 cut)
+
+1. **0:00–0:25 — Hook:** an OTP dispatch targets one specific customer. The MCP `check_action_permission` tool answers `No trusted value` for `phone` — the disputed number was never verified into a golden, so nothing is sent.
+2. **0:25–1:05 — Splink + Datalog:** a rebuild shows Splink proposing clusters (incremental matching scores just the new record against affected clusters) and the in-process trust-engine deriving goldens with per-attribute proof in ~9ms.
+3. **1:05–2:10 — AI Steward Tier-1:** the escalation sits in `pending_ai`; the steward calls its read-only tools live on screen, proposes the new phone, and the dry-run is **blocked by G1** — the item lands in Tier-2 Pending Human with the investigation, evidence ids and rationale attached. The same steward *can* resolve `address` under `retail_balanced`.
+4. **2:10–2:45 — Profiles + proof:** switch `retail_balanced` ↔ `strict_bcbs239` and watch the same clusters flip between published and quarantined; open the Visual Proof Certificate (`/verify/{decision_id}`) for the full lineage of one golden.
+
 ---
 
 ## Repository Layout
 
 ```text
-├── mosaic-api/        # FastAPI core: orchestration, API endpoints, SQLite ledger, Muse agents
-├── trust-engine/      # High-performance Go service executing Manglekit Datalog Horn clauses
-├── matching-engine/   # Splink + DuckDB candidate clustering service
+├── mosaic-api/        # FastAPI core: orchestration, API endpoints, SQLite ledger, muse-spark agents (incl. Tier-1 AI Steward, G5 induction)
+├── trust-engine/      # High-performance Go service executing Manglekit Datalog Horn clauses in-process
+├── matching-engine/   # Splink 5 + DuckDB candidate clustering service (+ /match/incremental)
+├── mcp-server/        # Thin MCP trust gate for external AI agents (get_verified_golden / check_action_permission / explain_decision)
+├── shared/            # Shared Splink core used by both matching transports
 ├── web/               # Studio UI (HTML/Tailwind/JS), brand assets, and architecture slides
 ├── data/              # Policy profiles (strict_bcbs239, retail_balanced, analytical_mesh), mock data, entity schema contracts (data/schemas/)
 ├── docs/              # ARCHITECTURE.md, TEST-REPORT.md, ROADMAP.md
@@ -159,7 +170,7 @@ Comprehensive verified benchmark results across 444 automated tests:
 ## Contract & Safety Guardrails
 
 1. **No Fact Without Provenance:** Source, source ID, authority tier, and timezone-aware event timestamp are strictly required.
-2. **No Model Publishes Directly:** Muse proposals are untrusted claims until verified by the Datalog solver.
+2. **No Model Publishes Directly:** muse-spark proposals — including Tier-1 AI Steward approvals — are untrusted claims until verified by the Datalog solver (rule G1 bounds exactly what an `ai-steward` fact may win).
 3. **Fail-Closed by Design:** Any missing rule, unknown policy, or data inconsistency produces `No trusted value` rather than a guess.
 4. **Exact Deterministic Replay:** Every decision carries its derivation tree, rule name, and policy version for full regulatory auditability.
-5. **Autonomy Is Opt-In Per Entity** (M3): the default is `AUTONOMY_MODE=off` — Muse never applies without an explicit grant per entity type. `shadow`/`suggest` only observe; `auto` applies; a process-local kill switch (`POST /api/v1/autonomy/freeze`) freezes every auto-apply without stopping reads; every batch reports modes, circuit breakers and a deterministic 1% audit sample (withheld decisions always included).
+5. **Autonomy Is Opt-In Per Entity** (M3): the default is `AUTONOMY_MODE=off` — Muse never applies without an explicit grant per entity type. `shadow`/`suggest` only observe; `auto` applies; the kill switch (`POST /api/v1/autonomy/freeze`) freezes every auto-apply without stopping reads and **persists in the ledger across restarts**; every batch reports modes, circuit breakers and a deterministic audit sample (withheld decisions always included). The Tier-1 AI steward adds its own breaker: sampled AI resolutions overturned by humans at >2% (≥20 samples) freeze autonomy durably.

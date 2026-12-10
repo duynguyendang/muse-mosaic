@@ -20,6 +20,7 @@ from shared.splink_core import (
     blocking_rules,
     comparisons,
     connected_components,
+    run_incremental,
     run_match,
 )
 
@@ -32,5 +33,6 @@ __all__ = [
     "blocking_rules",
     "comparisons",
     "connected_components",
+    "run_incremental",
     "run_match",
 ]
