@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -128,9 +129,12 @@ def gather_patterns(settings: Settings, taxonomies: dict) -> list[dict[str, Any]
         if len(matched) != 1:
             continue
         accepted = rejected = 0
+        # Token-boundary match, case-insensitive: "men" must not count
+        # proposals about "women" or "amendment".
+        value_token = re.compile(rf"(?<!\w){re.escape(value)}(?!\w)", re.IGNORECASE)
         for proposal in proposals:
             blob = f"{proposal['left_docs'] or ''} {proposal['right_docs'] or ''}"
-            if value in blob:
+            if value_token.search(blob):
                 if proposal["status"] == "accepted":
                     accepted += 1
                 else:

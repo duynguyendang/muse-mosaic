@@ -280,8 +280,15 @@ def fetch_stewards_by_status(
     statuses: tuple[str, ...],
     tier: str | None = None,
     limit: int = 50,
+    entity_type: str | None = None,
+    entity_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Return steward items in any of ``statuses``, oldest deadline first."""
+    """Return steward items in any of ``statuses``, oldest deadline first.
+
+    Optional ``entity_type`` / ``entity_id`` clauses narrow the result
+    server-side (the MCP pending hint passes both instead of scanning the
+    whole queue client-side).
+    """
     if not statuses:
         return []
     placeholders = ",".join("?" for _ in statuses)
@@ -290,6 +297,12 @@ def fetch_stewards_by_status(
     if tier is not None:
         query += " AND tier = ?"
         params.append(tier)
+    if entity_type is not None:
+        query += " AND entity_type = ?"
+        params.append(entity_type)
+    if entity_id is not None:
+        query += " AND entity_id = ?"
+        params.append(entity_id)
     query += " ORDER BY deadline LIMIT ?"
     params.append(int(limit))
     connection = connect(database_path)

@@ -156,6 +156,74 @@ def test_human_overturn_trips_breaker_and_persists_freeze(api_client):
     assert ledger.get_runtime_flag(db, "autonomy_frozen") == "true"
 
 
+def test_auto_mode_reject_escalates_to_human(api_client):
+    """Terminal AI actions never self-execute: reject escalates even in auto.
+
+    Guards two invariants: (a) Datalog G1 authority cannot be bypassed by an
+    autonomous reject on critical/strict attributes, and (b) the sampled
+    overturn breaker stats (status in rejected/split) are never polluted by
+    AI self-rejections.
+    """
+
+    async def reject_caller(context):
+        return {
+            "action": "reject",
+            "value": None,
+            "evidence_fact_ids": [],
+            "rationale": "The disputed value should be rejected.",
+            "recommended_action_for_human": "Reject.",
+        }
+
+    for sid, attribute, version in (
+        ("st-ai-rej-phone", "phone", "pol-retail-balanced-v1"),
+        ("st-ai-rej-strict", "address", "pol-strict-bcbs239-v1"),
+    ):
+        item = _insert_item(api_client, sid, attribute)
+        steward = _steward(api_client, _policies(version), reject_caller)
+        result = asyncio.run(steward.run_item(item, "auto"))
+        assert result["status"] == "pending_human", result
+        db = api_client.app.state.settings.database_path
+        stored = ledger.fetch_steward(db, sid)
+        assert stored["status"] == "pending_human"
+        assert stored["ai_verdict"] == "reject"
+
+
+def test_dry_run_derive_includes_stored_facts(api_client):
+    """Dry-run must see the same stored fact set the live derive will see.
+
+    A stored rank-1 verified phone is already on file; the AI proposes a
+    different phone. A single-fact dry-run would wrongly publish — the
+    full fact-set parity dry-run must surface the C1 cluster conflict.
+    """
+    item = _insert_item(api_client, "st-ai-dry", "phone")
+    db = api_client.app.state.settings.database_path
+    from datetime import UTC, datetime
+
+    now_iso = datetime.now(UTC).isoformat()
+    connection = ledger.connect(db)
+    try:
+        with connection:
+            connection.execute(
+                """
+                INSERT INTO candidate_facts
+                  (fact_id, entity_type, entity_id, attribute, value, source,
+                   source_id, authority_rank, event_time, verified, ttl_seconds)
+                VALUES (?, 'user', 'P-001', 'phone', '+84911111111', 'crm',
+                        'seed-1', 1, ?, 1, 86400)
+                """,
+                ("fact-stored-1", now_iso),
+            )
+    finally:
+        connection.close()
+
+    steward = _steward(
+        api_client, _policies("pol-retail-balanced-v1"), _approve_caller("+84922222222")
+    )
+    dry = asyncio.run(steward.dry_run_derive(item, "+84922222222"))
+    assert dry["verdict"] == "escalated", dry
+    assert any(c.get("rule_fired") == "C1" for c in dry.get("conflicts") or []), dry
+
+
 def test_steward_queue_migration_preserves_old_rows(tmp_path):
     db = str(tmp_path / "old.db")
     connection = ledger.connect(db)

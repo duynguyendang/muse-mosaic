@@ -26,5 +26,8 @@ Muse Mosaic is an autonomous entity resolution and data assembly platform with d
 AI-steward refactor Blocks A–E landed 2026-12-10 on branch `dev`
 (in-process engine, single-model config, two-tier stewardship with overturn
 breaker, G5 induction + shadow replay + promote, incremental matching, MCP
-gate, two-tier UI). Full suite: 475 passed; one pre-existing environment
-failure remains (Olist raw dataset absent at `/tmp/opencode/olist`).
+gate, two-tier UI). Pre-release hardening (2026-12-10): MCP path-traversal +
+fail-closed upstream handling, AI reject always escalates (never terminal),
+dry-run fact-set parity with live derive, token-boundary induction matching.
+Full suite: 482 passed; one pre-existing environment failure remains (Olist
+raw dataset absent at `/tmp/opencode/olist`).

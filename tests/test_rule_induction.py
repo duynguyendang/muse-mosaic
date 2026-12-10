@@ -151,3 +151,68 @@ def test_promote_refuses_when_counterexamples_dominate(api_client):
         f"/api/v1/induction/{drafts[0]['draft_id']}/promote", json={"by": "tester"}
     )
     assert refused.status_code == 409
+
+
+def test_gather_patterns_token_boundary_no_false_substring(api_client):
+    """ "men" must not count proposals about "women"/"amendment"; exact token counts."""
+    import rule_induction
+    from schemas import Taxonomy
+
+    db = api_client.app.state.settings.database_path
+    connection = ledger.connect(db)
+    try:
+        with connection:
+            for i, eid in enumerate(("prod-m1", "prod-m2")):
+                connection.execute(
+                    """
+                    INSERT INTO candidate_facts
+                      (fact_id, entity_type, entity_id, attribute, value, source,
+                       source_id, authority_rank, event_time, verified, ttl_seconds)
+                    VALUES (?, 'product', ?, 'category', 'men', 'pim-like',
+                            ?, 1, '2026-10-27T09:00:00+07:00', 1, 3600)
+                    """,
+                    (f"fact-men-{i}", eid, f"seed-men-{i}"),
+                )
+    finally:
+        connection.close()
+
+    def _proposal(pid, docs):
+        ledger.record_merge_proposal(
+            db,
+            proposal_id=pid,
+            entity_type="product",
+            left_cluster=f"L-{pid}",
+            right_cluster=f"R-{pid}",
+            left_docs=docs,
+            right_docs=[],
+            confidence="high",
+            tier="semantic_only",
+            name_score=None,
+            address_score=None,
+            reason="seed",
+            model="mock",
+            policy_version="pol-product-2026-10-27-v1",
+            created_at="2026-10-27T09:00:00+07:00",
+        )
+
+    _proposal("mp-men-women", [{"fields": {"category": {"value": "women"}}}])
+    _proposal("mp-men-amend", [{"fields": {"category": {"value": "amendment"}}}])
+    _proposal("mp-men-exact-acc", [{"fields": {"category": {"value": "Men"}}}])
+    _proposal("mp-men-exact-rej", [{"fields": {"category": {"value": "men"}}}])
+    ledger.decide_merge_proposal(db, "mp-men-women", decision="accepted", resolved_by="seed")
+    ledger.decide_merge_proposal(db, "mp-men-amend", decision="accepted", resolved_by="seed")
+    ledger.decide_merge_proposal(db, "mp-men-exact-acc", decision="accepted", resolved_by="seed")
+    ledger.decide_merge_proposal(db, "mp-men-exact-rej", decision="rejected", resolved_by="seed")
+
+    taxonomy = Taxonomy(
+        taxonomy_version="tax-test-men",
+        entity_type="product",
+        terms=[{"term": "Mens", "synonyms": []}],
+    )
+    patterns = rule_induction.gather_patterns(
+        api_client.app.state.settings, {"tax-test-men": taxonomy}
+    )
+    men = [p for p in patterns if p["from_value"] == "men"]
+    assert men, patterns
+    assert men[0]["accepted_proposals"] == 1  # only the exact-token "Men" proposal
+    assert men[0]["rejected_proposals"] == 1

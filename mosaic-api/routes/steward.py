@@ -27,19 +27,35 @@ def _apply_breaker(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/steward/pending")
 def steward_pending(
-    request: Request, status: str | None = None, tier: str | None = None
+    request: Request,
+    status: str | None = None,
+    tier: str | None = None,
+    entity_type: str | None = None,
+    entity_id: str | None = None,
 ) -> dict[str, Any]:
-    """Human-actionable queue by default; ?status=ai_resolved&tier=ai lists Tier-1 resolutions."""
+    """Human-actionable queue by default; ?status=ai_resolved&tier=ai lists Tier-1 resolutions.
+
+    Optional ``entity_type`` / ``entity_id`` filters narrow either listing
+    server-side (used by the MCP pending hint); omitted params preserve the
+    historical unfiltered behavior.
+    """
     current: Settings = request.app.state.settings
     if status:
         statuses = tuple(s.strip() for s in status.split(",") if s.strip())
         return {
             "pending": ledger.fetch_stewards_by_status(
-                current.database_path, statuses, tier=tier, limit=200
+                current.database_path,
+                statuses,
+                tier=tier,
+                limit=200,
+                entity_type=entity_type,
+                entity_id=entity_id,
             )
         }
     return {
-        "pending": ledger.fetch_pending_stewards(current.database_path, tier=tier),
+        "pending": ledger.fetch_pending_stewards(
+            current.database_path, entity_type=entity_type, entity_id=entity_id, tier=tier
+        ),
     }
 
 

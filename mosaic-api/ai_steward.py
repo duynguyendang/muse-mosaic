@@ -9,7 +9,9 @@ Every approve is dry-run against the real engine first; a blocked dry-run
 (G1 or any escalation) downgrades the verdict to ``escalate_to_human``
 with the investigation attached, so a human sees why. In ``suggest`` /
 ``shadow`` the verdict is recorded and the item moves to ``pending_human``
-untouched. Nothing here ever writes a golden directly.
+untouched. Terminal actions (``reject``, ``split``) ALWAYS escalate to a
+human regardless of ``AUTONOMY_MODE`` — the AI steward never writes a
+terminal status itself. Nothing here ever writes a golden directly.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import httpx
 import ledger
 import steward_service
 from config import Settings
+from ingest import normalize_value
 from policies import active_version
 from schemas import AiStewardVerdict
 from taxonomies import default_version, load_taxonomies
@@ -157,34 +160,72 @@ class AiSteward:
         return {"nodes": nodes, "edges": edges}
 
     async def dry_run_derive(self, item: dict[str, Any], proposed_value: str) -> dict[str, Any]:
-        """Ask the trust-engine what an ai-steward approval WOULD do. No writes."""
+        """Ask the trust-engine what an ai-steward approval WOULD do. No writes.
+
+        Fact-set parity with ``steward_service.steward_derive``: the stored
+        candidate facts plus the normalized proposed ``ai-steward`` fact,
+        minus unverified contradicting claims on the same attribute that
+        the live path would overrule. A single-fact dry-run could publish
+        where the full set escalates (G1, C1, C2, ...), so parity is what
+        makes the pre-check trustworthy. Still strictly read-only: nothing
+        here touches SQLite.
+        """
         self._count_tool()
         taxonomies = self.taxonomies or load_taxonomies()
         policy = active_version(self.policies, item["entity_type"])
-        fact = {
-            "fact_id": f"ai-{item['steward_id']}",
-            "entity_type": item["entity_type"],
-            "entity_id": item["entity_id"],
-            "attribute": item["attribute"],
-            "value": proposed_value,
-            "source": "ai-steward",
-            "source_id": item["steward_id"],
-            "authority_rank": 1,
-            "event_time": datetime.now(UTC).isoformat(),
-            "verified": True,
-            "ttl_seconds": 86400,
-        }
+        approved_value = normalize_value(item["attribute"], proposed_value)
+        stored_rows = ledger.fetch_candidate_facts(
+            self.settings.database_path, item["entity_type"], item["entity_id"]
+        )
+        candidate_facts: list[dict[str, Any]] = []
+        for row in stored_rows:
+            if (
+                row["attribute"] == item["attribute"]
+                and not row["verified"]
+                and str(row["value"]) != str(approved_value)
+            ):
+                continue  # overruled by the adjudication, as in steward_derive
+            candidate_facts.append(
+                {
+                    "fact_id": row["fact_id"],
+                    "entity_type": row["entity_type"],
+                    "entity_id": row["entity_id"],
+                    "attribute": row["attribute"],
+                    "value": row["value"],
+                    "source": row["source"],
+                    "source_id": row["source_id"],
+                    "authority_rank": row["authority_rank"],
+                    "event_time": row["event_time"],
+                    "verified": bool(row["verified"]),
+                    "ttl_seconds": row["ttl_seconds"],
+                }
+            )
+        candidate_facts.append(
+            {
+                "fact_id": f"ai-{item['steward_id']}",
+                "entity_type": item["entity_type"],
+                "entity_id": item["entity_id"],
+                "attribute": item["attribute"],
+                "value": approved_value,
+                "source": "ai-steward",
+                "source_id": item["steward_id"],
+                "authority_rank": 1,
+                "event_time": datetime.now(UTC).isoformat(),
+                "verified": True,
+                "ttl_seconds": 86400,
+            }
+        )
         payload = {
             "decision_id": f"ai-dry-{item['steward_id']}",
             "entity_type": item["entity_type"],
             "entity_id": item["entity_id"],
             "idempotency_key": f"ai-dry-{item['steward_id']}",
             "payload_hash": hashlib.sha256(
-                f"{item['steward_id']}:{proposed_value}".encode()
+                f"{item['steward_id']}:{approved_value}".encode()
             ).hexdigest(),
             "policy_version": policy.policy_version,
             "taxonomy_version": default_version(taxonomies, item["entity_type"]),
-            "candidate_facts": [fact],
+            "candidate_facts": candidate_facts,
         }
         async with httpx.AsyncClient(timeout=15.0) as client:
             response = await client.post(self.settings.trust_engine_url, json=payload)
@@ -345,16 +386,11 @@ class AiSteward:
             }
 
         if verdict.action == "reject":
-            if mode == "auto":
-                ledger.record_ai_verdict(
-                    db,
-                    steward_id,
-                    verdict="reject",
-                    rationale=verdict.rationale,
-                    evidence_ids=list(verdict.evidence_fact_ids),
-                    status="rejected",
-                )
-                return {"steward_id": steward_id, "status": "rejected", "action": "reject"}
+            # Terminal actions always escalate: an autonomous reject would
+            # bypass the Datalog G1 authority boundary on critical/strict
+            # attributes and pollute the sampled-overturn breaker stats
+            # (status='rejected' on tier='ai' counts as a human overturn).
+            # A human confirms every reject.
             return await escalate(
                 "AI recommends reject; human confirmation required.", keep_action="reject"
             )
