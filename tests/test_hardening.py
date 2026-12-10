@@ -4,6 +4,7 @@ ingest/upload limits, CSV injection, G1 AI-steward authority, 2030 dates."""
 from __future__ import annotations
 
 import httpx
+import pytest
 from config import Settings
 from fastapi.testclient import TestClient
 from main import create_app
@@ -216,3 +217,124 @@ def test_derive_year_2030_is_not_out_of_range(te_url):
     )
     assert status == 200, out
     assert out["verdict"] == "published", out
+
+
+# --- refinements: static exemption shape -----------------------------------
+
+
+def test_static_exemption_is_root_only_and_covers_jpg(tmp_path):
+    c = _client(tmp_path, api_token="s3cret")
+    # Root-level static assets stay loadable, images included (.jpg/.webp).
+    assert c.get("/logo.jpg").status_code == 200
+    assert c.get("/brandmark.jpg").status_code == 200
+    assert c.get("/studio.js").status_code == 200
+    # An API entity_id that merely ends in a static suffix must NOT bypass auth.
+    assert c.get("/golden/user/avatar.png").status_code == 401
+    assert c.get("/golden/user/avatar.jpg").status_code == 401
+    assert c.get("/export/user/data.js").status_code == 401
+
+
+# --- refinements: export IN() batching --------------------------------------
+
+
+def test_export_in_queries_are_batched():
+    from routes.export import _SQLITE_IN_BATCH, _batched
+
+    assert _SQLITE_IN_BATCH <= 500
+    values = list(range(1201))
+    batches = list(_batched(values))
+    assert [len(batch) for batch in batches] == [500, 500, 201]
+    assert [v for batch in batches for v in batch] == values
+    assert list(_batched([])) == []
+
+
+def test_export_batch_over_one_in_batch(tmp_path):
+    """Export with >500 goldens+decisions must not trip SQLITE_MAX_VARIABLE_NUMBER."""
+    import json as _json
+
+    import ledger
+
+    db = str(tmp_path / "big.db")
+    with _client(tmp_path, database_path=db) as c:
+        pass
+    connection = ledger.connect(db)
+    try:
+        with connection:
+            for i in range(501):
+                connection.execute(
+                    "INSERT INTO golden_records (golden_id, entity_type, entity_id, version,"
+                    " attributes, decision_id, policy_version, taxonomy_version,"
+                    " created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        f"g{i}",
+                        "user",
+                        f"P-{i:04d}",
+                        1,
+                        _json.dumps({"phone": {"value": f"+84-{i}", "winner_fact_id": "f1"}}),
+                        f"dec-{i}",
+                        "pol-2026-10-27-v1",
+                        "tax-1",
+                        "2026-10-27T09:00:00+07:00",
+                        "2026-10-27T09:00:00+07:00",
+                    ),
+                )
+                connection.execute(
+                    "INSERT INTO tombstones (tombstone_id, loser_fact_id,"
+                    " survivor_golden_id, decision_id, reason) VALUES (?,?,?,?,?)",
+                    (f"t{i}", "fx", f"g{i}", f"dec-{i}", "loser"),
+                )
+    finally:
+        connection.close()
+    with _client(tmp_path, database_path=db) as c:
+        r = c.get("/export/user?format=json&scope=published+tombstones")
+    assert r.status_code == 200, r.text[:500]
+    assert int(r.headers["x-record-count"]) == 501
+
+
+# --- refinements: ingest streaming read --------------------------------------
+
+
+def test_ingest_body_reader_stops_at_limit_without_draining():
+    import asyncio
+
+    from fastapi import HTTPException
+    from routes.ingest import _read_body_within_limit
+
+    consumed: list[int] = []
+
+    class FakeRequest:
+        headers: dict[str, str] = {}
+
+        async def stream(self):
+            for idx, chunk in enumerate([b"a" * 6, b"b" * 6, b"c" * 6]):
+                consumed.append(idx)
+                yield chunk
+
+    async def run():
+        return await _read_body_within_limit(FakeRequest(), limit=10)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(run())
+    assert exc.value.status_code == 413
+    assert consumed == [0, 1]  # third chunk never pulled from the stream
+
+
+def test_ingest_body_reader_rejects_oversize_content_length_upfront():
+    import asyncio
+
+    from fastapi import HTTPException
+    from routes.ingest import _read_body_within_limit
+
+    class FakeRequest:
+        headers = {"content-length": str(2**31)}
+
+        async def stream(self):  # pragma: no cover - must never be iterated
+            raise AssertionError("stream consumed despite oversize Content-Length")
+            yield b""
+
+    async def run():
+        return await _read_body_within_limit(FakeRequest(), limit=10)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(run())
+    assert exc.value.status_code == 413

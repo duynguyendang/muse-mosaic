@@ -294,6 +294,11 @@ func canonicalize(request DeriveRequest, taxonomy Taxonomy) (deriveInput, map[st
 		eventMin := floorMinutes(p.eventTime.Unix() - baseUnix)
 		expiresMin := eventMin + int64(fact.TTLSeconds/60)
 		for _, v := range []int64{eventMin, expiresMin} {
+			// Known residual bound: with a relative base the absolute era no
+			// longer matters, but a single cluster whose facts span (or whose
+			// TTL extends) beyond ~694 days still exceeds the mangle number
+			// bound and fails closed here. Lifting this needs the in-process
+			// manglekit serializer fix, not a wider base.
 			if v <= -mangleNumberBound || v >= mangleNumberBound {
 				return input, nil, &RequestError{
 					Code:    "INVALID_NUMERIC_RANGE",

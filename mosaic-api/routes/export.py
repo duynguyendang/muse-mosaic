@@ -31,6 +31,16 @@ router = APIRouter()
 
 _ENGINE_VERSION = "muse-mosaic-v1"
 
+# SQLite bound variable count varies by build (999 on old builds, 32766 on
+# new ones); querying IN (...) in batches of 500 stays safely under both.
+_SQLITE_IN_BATCH = 500
+
+
+def _batched(values: list, size: int = _SQLITE_IN_BATCH):
+    """Yield successive slices of ``values`` of at most ``size`` items."""
+    for start in range(0, len(values), size):
+        yield values[start : start + size]
+
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
@@ -273,12 +283,12 @@ def _records_for_scope(
 
         conflicts_by_decision: dict[str, list[dict[str, Any]]] = {}
         decision_ids = sorted({g["decision_id"] for g in goldens if g.get("decision_id")})
-        if decision_ids:
-            placeholders = ",".join("?" for _ in decision_ids)
+        for batch in _batched(decision_ids):
+            placeholders = ",".join("?" for _ in batch)
             for row in connection.execute(
                 f"SELECT * FROM conflicts WHERE decision_id IN ({placeholders}) "
                 "ORDER BY attribute",
-                tuple(decision_ids),
+                tuple(batch),
             ).fetchall():
                 conflict = dict(row)
                 try:
@@ -289,16 +299,18 @@ def _records_for_scope(
 
         tombstones_by_golden: dict[str, list[dict[str, Any]]] = {}
         if include_tombstones and goldens:
-            placeholders = ",".join("?" for _ in goldens)
-            for row in connection.execute(
-                f"SELECT * FROM tombstones WHERE survivor_golden_id IN ({placeholders}) "
-                "ORDER BY tombstone_id",
-                tuple(g["golden_id"] for g in goldens),
-            ).fetchall():
-                tombstone = dict(row)
-                tombstones_by_golden.setdefault(tombstone["survivor_golden_id"], []).append(
-                    tombstone
-                )
+            golden_ids = [g["golden_id"] for g in goldens]
+            for batch in _batched(golden_ids):
+                placeholders = ",".join("?" for _ in batch)
+                for row in connection.execute(
+                    f"SELECT * FROM tombstones WHERE survivor_golden_id IN ({placeholders}) "
+                    "ORDER BY tombstone_id",
+                    tuple(batch),
+                ).fetchall():
+                    tombstone = dict(row)
+                    tombstones_by_golden.setdefault(tombstone["survivor_golden_id"], []).append(
+                        tombstone
+                    )
 
         pending = [
             dict(row)

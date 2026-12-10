@@ -157,6 +157,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ".css",
             ".svg",
             ".png",
+            ".jpg",
+            ".jpeg",
+            ".webp",
             ".ico",
             ".woff",
             ".woff2",
@@ -166,12 +169,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async def require_token(request: Request, call_next):
             """Gate every API route when a token is configured — reads carry
             PII (/export, /golden, /explain, /steward), so they are not open.
-            Exempt: GET /health, the static shell and its assets, OPTIONS."""
+            Exempt: GET /health, root-level static assets, OPTIONS.
+
+            The static exemption is deliberately root-only (single path
+            segment): an API path such as /golden/user/avatar.png merely
+            ENDING in a static suffix must still require a token."""
             path = request.url.path
-            is_static = path == "/" or (
-                request.method in ("GET", "HEAD") and path.lower().endswith(_static_suffixes)
+            is_root_static = path == "/" or (
+                request.method in ("GET", "HEAD")
+                and "/" not in path.lstrip("/")
+                and path.lower().endswith(_static_suffixes)
             )
-            if path == "/health" or is_static or request.method == "OPTIONS":
+            if path == "/health" or is_root_static or request.method == "OPTIONS":
                 return await call_next(request)
             supplied = request.headers.get("authorization", "")
             expected = f"Bearer {app_settings.api_token}"
