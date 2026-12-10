@@ -926,3 +926,119 @@ def set_runtime_flag(database_path: str | Path, key: str, value: str, updated_at
             )
     finally:
         connection.close()
+
+
+# ---------------------------------------------------------------------------
+# G5 rule-induction drafts: proposed changes awaiting human promotion.
+# ---------------------------------------------------------------------------
+
+
+def create_induction_draft(database_path: str | Path, draft: dict[str, Any]) -> str:
+    """Insert one induction draft and return its id."""
+    connection = connect(database_path)
+    try:
+        with connection:
+            connection.execute(
+                """
+                INSERT INTO induction_drafts
+                  (draft_id, created_at, kind, entity_type, attribute,
+                   from_value, to_value, support, counterexamples, proposer,
+                   rationale, shadow, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')
+                """,
+                (
+                    draft["draft_id"],
+                    draft["created_at"],
+                    draft.get("kind", "taxonomy_synonym"),
+                    draft["entity_type"],
+                    draft["attribute"],
+                    draft["from_value"],
+                    draft["to_value"],
+                    int(draft.get("support", 0)),
+                    int(draft.get("counterexamples", 0)),
+                    draft.get("proposer", "rules"),
+                    draft.get("rationale"),
+                    json.dumps(draft.get("shadow") or {}, ensure_ascii=False),
+                ),
+            )
+    finally:
+        connection.close()
+    return draft["draft_id"]
+
+
+def _draft_row(row) -> dict[str, Any]:
+    record = dict(row)
+    try:
+        record["shadow"] = json.loads(record.get("shadow") or "{}")
+    except (ValueError, TypeError):
+        record["shadow"] = {}
+    return record
+
+
+def fetch_induction_draft(database_path: str | Path, draft_id: str) -> dict[str, Any] | None:
+    connection = connect(database_path)
+    try:
+        row = connection.execute(
+            "SELECT * FROM induction_drafts WHERE draft_id = ?", (draft_id,)
+        ).fetchone()
+    finally:
+        connection.close()
+    return _draft_row(row) if row else None
+
+
+def fetch_induction_drafts(
+    database_path: str | Path, status: str | None = None, limit: int = 50
+) -> list[dict[str, Any]]:
+    query = "SELECT * FROM induction_drafts"
+    params: tuple = ()
+    if status:
+        query += " WHERE status = ?"
+        params = (status,)
+    query += " ORDER BY created_at DESC LIMIT ?"
+    connection = connect(database_path)
+    try:
+        rows = connection.execute(query, params + (int(limit),)).fetchall()
+    finally:
+        connection.close()
+    return [_draft_row(row) for row in rows]
+
+
+def find_live_induction_draft(
+    database_path: str | Path, entity_type: str, from_value: str, to_value: str
+) -> dict[str, Any] | None:
+    """An existing draft/promoted row for the same mapping (dedupe key)."""
+    connection = connect(database_path)
+    try:
+        row = connection.execute(
+            "SELECT * FROM induction_drafts WHERE entity_type = ? AND from_value = ? "
+            "AND to_value = ? AND status IN ('draft', 'promoted') ORDER BY created_at DESC LIMIT 1",
+            (entity_type, from_value, to_value),
+        ).fetchone()
+    finally:
+        connection.close()
+    return _draft_row(row) if row else None
+
+
+def update_induction_draft_promotion(
+    database_path: str | Path,
+    draft_id: str,
+    *,
+    taxonomy_version: str,
+    promoted_by: str,
+    promoted_at: str,
+) -> bool:
+    connection = connect(database_path)
+    try:
+        with connection:
+            cursor = connection.execute(
+                """
+                UPDATE induction_drafts
+                SET status = 'promoted', taxonomy_version = ?, promoted_by = ?,
+                    promoted_at = ?
+                WHERE draft_id = ? AND status = 'draft'
+                """,
+                (taxonomy_version, promoted_by, promoted_at, draft_id),
+            )
+            return cursor.rowcount > 0
+    finally:
+        connection.close()

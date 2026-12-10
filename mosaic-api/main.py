@@ -38,6 +38,7 @@ from routes import export as export_routes
 from routes import golden as golden_routes
 from routes import graph as graph_routes
 from routes import health as health_routes
+from routes import induction as induction_routes
 from routes import ingest as ingest_routes
 from routes import jobs as jobs_routes
 from routes import pipeline as pipeline_routes
@@ -145,6 +146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         graph_routes,
         downstream_routes,
         pipeline_routes,
+        induction_routes,
     ]
     # Demo-only engine kill switch: never mounted unless explicitly enabled.
     if app_settings.enable_demo_routes:

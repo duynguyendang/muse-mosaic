@@ -249,3 +249,28 @@ CREATE TABLE IF NOT EXISTS runtime_flags (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- G5 rule-induction drafts: proposed closed-vocabulary changes (today:
+-- taxonomy synonyms) with their Shadow Replay evidence. A draft is inert
+-- until a human promotes it; promotion writes a new taxonomy version.
+CREATE TABLE IF NOT EXISTS induction_drafts (
+  draft_id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  attribute TEXT NOT NULL,
+  from_value TEXT NOT NULL,
+  to_value TEXT NOT NULL,
+  support INTEGER NOT NULL DEFAULT 0,
+  counterexamples INTEGER NOT NULL DEFAULT 0,
+  proposer TEXT NOT NULL DEFAULT 'rules',
+  rationale TEXT,
+  shadow JSON,
+  status TEXT NOT NULL DEFAULT 'draft',
+  taxonomy_version TEXT,
+  promoted_by TEXT,
+  promoted_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_induction_status
+  ON induction_drafts(status, created_at);
