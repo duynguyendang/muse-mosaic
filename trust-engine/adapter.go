@@ -23,24 +23,18 @@ import (
 const (
 	// AdapterState is surfaced on /health so callers cannot mistake this
 	// scaffold for a working deriver.
-	AdapterState = "manglekit-subprocess"
+	AdapterState = "manglekit-inprocess"
 
 	entityTypeUser    = "user"
 	entityTypeProduct = "product"
 
-	// ManglekitVersion is the pinned manglekit release the derive path shells
-	// out to. /health reports it so callers can verify the exact binary the
-	// policy adapter was verified against.
+	// ManglekitVersion is the pinned manglekit release linked into the
+	// derive path (see go.mod). /health reports it so callers can verify
+	// the exact library version the policy adapter was verified against.
 	ManglekitVersion = "v0.0.0-20260330150740-81e7572ffb31"
 
-	// deriveTimeout bounds one derive request (two mkit eval calls).
+	// deriveTimeout bounds one derive request (in-process queries).
 	deriveTimeout = 15 * time.Second
-
-	// mangleNumberBound documents a hard limit of the mangle number lexer:
-	// it cannot parse scientific notation, and the JSON flattener prints
-	// numbers with %g, so any numeric input with abs(value) >= 1e6 arrives
-	// unparseable. Requests outside the bound are rejected fail-closed.
-	mangleNumberBound = 1000000
 )
 
 var attributePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -357,27 +351,25 @@ func validateTaxonomy(taxonomy Taxonomy) error {
 	return nil
 }
 
-// Taxonomy returns the loaded taxonomy for a version, hot-reloading first.
-// The common case (directory unchanged) takes only a read lock: the
-// fingerprint stat happens outside the lock so concurrent derives never
-// queue behind an exclusive reload. Only an actual directory change pays
-// for the write lock.
+// Taxonomy returns the loaded taxonomy for a version. It takes only a read
+// lock and performs no filesystem work: hot-reloading happens on the
+// background ticker and on SIGHUP (see ReloadTaxonomies), never on the
+// derive hot path.
 func (e *Engine) Taxonomy(version string) (Taxonomy, bool) {
 	e.mu.RLock()
+	defer e.mu.RUnlock()
 	taxonomy, ok := e.taxonomies[version]
-	fingerprint := e.taxFingerprint
-	loaded := len(e.taxonomies) > 0
-	e.mu.RUnlock()
-	if current, err := taxonomyFingerprint(e.taxonomyDir); err == nil && loaded && current == fingerprint {
-		return taxonomy, ok
-	}
+	return taxonomy, ok
+}
+
+// ReloadTaxonomies re-scans the taxonomy directory under the write lock and
+// swaps in any new steward-accepted versions. Unchanged directories are a
+// cheap fingerprint match; on error the previously loaded taxonomies stay
+// in force (same keep-last-good contract as ReloadPolicies).
+func (e *Engine) ReloadTaxonomies() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if err := e.reloadTaxonomies(); err != nil {
-		return Taxonomy{}, false
-	}
-	taxonomy, ok = e.taxonomies[version]
-	return taxonomy, ok
+	return e.reloadTaxonomies()
 }
 
 func validatePolicy(directoryEntityType string, policy Policy) error {

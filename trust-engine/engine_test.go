@@ -332,17 +332,67 @@ func TestCanonicalizeRelativeBaseAccepts2030(t *testing.T) {
 	}
 }
 
-func TestCanonicalizeRejectsTTLBeyondBound(t *testing.T) {
+func TestCanonicalizeAcceptsLongSpanAndTTL(t *testing.T) {
+	// Facts 4 years apart plus a 10-year TTL: magnitudes far beyond the old
+	// 1e6 bound. In-process evaluation formats integers with %d, so this
+	// canonicalizes cleanly.
 	req := DeriveRequest{CandidateFacts: []CandidateFact{
-		{FactID: "f1", EntityType: "user", EntityID: "P-1", Attribute: "phone",
-			Value: "+1", Source: "sap", SourceID: "s1", AuthorityRank: 1,
+		{FactID: "f-old", EntityType: "user", EntityID: "P-1", Attribute: "phone",
+			Value: "+1", Source: "sap-like", SourceID: "s1", AuthorityRank: 1,
 			EventTime: "2026-10-27T09:00:00+07:00", Verified: boolp(true),
 			TTLSeconds: 10 * 365 * 86400},
+		{FactID: "f-new", EntityType: "user", EntityID: "P-1", Attribute: "phone",
+			Value: "+2", Source: "salesforce-like", SourceID: "s2", AuthorityRank: 2,
+			EventTime: "2030-10-27T09:00:00+07:00", Verified: boolp(true), TTLSeconds: 3600},
 	}}
-	_, _, err := canonicalize(req, Taxonomy{TaxonomyVersion: "tax-test"})
-	var reqErr *RequestError
-	if !errors.As(err, &reqErr) || reqErr.Code != "INVALID_NUMERIC_RANGE" {
-		t.Fatalf("want INVALID_NUMERIC_RANGE, got %v", err)
+	input, _, err := canonicalize(req, Taxonomy{TaxonomyVersion: "tax-test"})
+	if err != nil {
+		t.Fatalf("long-span facts rejected: %v", err)
+	}
+	if input.NowMin <= mangleLegacyBound {
+		t.Errorf("now_min = %d, want > %d for a 4-year span", input.NowMin, mangleLegacyBound)
+	}
+	if input.Facts[0].ExpiresMin <= mangleLegacyBound {
+		t.Errorf("expires_min = %d, want > %d for a 10-year TTL", input.Facts[0].ExpiresMin, mangleLegacyBound)
+	}
+}
+
+// mangleLegacyBound is the pre-in-process %g serializer limit documented for
+// regression tests only; production code no longer enforces it.
+const mangleLegacyBound = 1000000
+
+func TestInProcessDeriveLongSpanPublishes(t *testing.T) {
+	taxDir, err := filepath.Abs("../data/mock/taxonomy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(taxDir); err != nil {
+		t.Skipf("no taxonomy dir: %v", err)
+	}
+	engine, err := NewEngine(repoPolicyDir(t), taxDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := DeriveRequest{
+		DecisionID: "dec-span", EntityType: "user", EntityID: "P-001",
+		IdempotencyKey: "idem-span", PayloadHash: "hash-span",
+		PolicyVersion: "pol-2026-10-27-v1", TaxonomyVersion: "tax-user-2026-10-27-v1",
+		CandidateFacts: []CandidateFact{
+			{FactID: "f-old", EntityType: "user", EntityID: "P-001", Attribute: "phone",
+				Value: "+84-old", Source: "salesforce-like", SourceID: "s2", AuthorityRank: 2,
+				EventTime: "2026-10-27T09:00:00+07:00", Verified: boolp(true),
+				TTLSeconds: 10 * 365 * 86400},
+			{FactID: "f-win", EntityType: "user", EntityID: "P-001", Attribute: "phone",
+				Value: "+84-new", Source: "sap-like", SourceID: "s1", AuthorityRank: 1,
+				EventTime: "2030-10-27T09:00:00+07:00", Verified: boolp(true), TTLSeconds: 3600},
+		},
+	}
+	out, err := engine.Derive(req)
+	if err != nil {
+		t.Fatalf("derive over 4-year span failed: %v", err)
+	}
+	if out.Verdict != "published" || len(out.GoldenFacts) != 1 || out.GoldenFacts[0].WinnerFactID != "f-win" {
+		t.Fatalf("want published f-win, got %+v", out)
 	}
 }
 
@@ -380,5 +430,35 @@ func TestPrimaryRuleTreatsG1AsMostSevere(t *testing.T) {
 	})
 	if got != "G1" {
 		t.Errorf("primaryRule = %q, want G1", got)
+	}
+}
+
+func TestTaxonomyReloadsOnlyViaReloadTaxonomies(t *testing.T) {
+	taxDir := t.TempDir()
+	engine := &Engine{taxonomyDir: taxDir, taxonomies: map[string]Taxonomy{}}
+	v1 := `{"taxonomy_version":"tax-v1","entity_type":"user","attribute_aliases":{},"terms":[]}`
+	if err := os.WriteFile(filepath.Join(taxDir, "tax-v1.json"), []byte(v1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.ReloadTaxonomies(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := engine.Taxonomy("tax-v1"); !ok {
+		t.Fatal("tax-v1 not loaded after ReloadTaxonomies")
+	}
+	v2 := `{"taxonomy_version":"tax-v2","entity_type":"user","attribute_aliases":{},"terms":[]}`
+	if err := os.WriteFile(filepath.Join(taxDir, "tax-v2.json"), []byte(v2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Hot path must NOT stat/reload: the new version is invisible until the
+	// background ticker (or SIGHUP) calls ReloadTaxonomies.
+	if _, ok := engine.Taxonomy("tax-v2"); ok {
+		t.Fatal("Taxonomy() hot-reloaded on access; expected ticker-only reload")
+	}
+	if err := engine.ReloadTaxonomies(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := engine.Taxonomy("tax-v2"); !ok {
+		t.Fatal("tax-v2 not loaded after ReloadTaxonomies")
 	}
 }

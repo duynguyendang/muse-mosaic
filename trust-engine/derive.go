@@ -293,19 +293,9 @@ func canonicalize(request DeriveRequest, taxonomy Taxonomy) (deriveInput, map[st
 		fact := p.fact
 		eventMin := floorMinutes(p.eventTime.Unix() - baseUnix)
 		expiresMin := eventMin + int64(fact.TTLSeconds/60)
-		for _, v := range []int64{eventMin, expiresMin} {
-			// Known residual bound: with a relative base the absolute era no
-			// longer matters, but a single cluster whose facts span (or whose
-			// TTL extends) beyond ~694 days still exceeds the mangle number
-			// bound and fails closed here. Lifting this needs the in-process
-			// manglekit serializer fix, not a wider base.
-			if v <= -mangleNumberBound || v >= mangleNumberBound {
-				return input, nil, &RequestError{
-					Code:    "INVALID_NUMERIC_RANGE",
-					Message: fmt.Sprintf("fact %q time %d is outside the mangle number bound; fail closed", fact.FactID, v),
-				}
-			}
-		}
+		// No magnitude bound on the in-process path: integers are formatted
+		// with %d (see eval.go), so multi-year spans and long TTLs parse
+		// fine. The CLI fallback retains its subprocess behaviour.
 		if i == 0 || eventMin > nowMin {
 			nowMin = eventMin
 		}
@@ -445,6 +435,44 @@ func mkitBinary() string {
 }
 
 func (e *Engine) evaluate(request DeriveRequest, input deriveInput) ([]outcomeRow, []loserRow, []verifiedLinkRow, error) {
+	if evalMode() == "cli" {
+		return e.evaluateCLI(request, input)
+	}
+	policyFile, err := e.resolvePolicyFile(request.EntityType, request.PolicyVersion)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	policyBytes, err := os.ReadFile(policyFile)
+	if err != nil {
+		return nil, nil, nil, &RequestError{Code: "INTERNAL_ERROR", Message: "cannot read policy file: " + err.Error()}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deriveTimeout)
+	defer cancel()
+	eng, err := newEvalSession(ctx, policyBytes, input)
+	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, nil, nil, &RequestError{Code: "ENGINE_TIMEOUT", Message: "manglekit eval timed out; fail closed, no golden facts"}
+		}
+		return nil, nil, nil, engineRequestError(err)
+	}
+	outcomeRows, err := queryRows[outcomeRow](ctx, eng, "outcome(A, V, X, R)")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	loserRows, err := queryRows[loserRow](ctx, eng, "loser(A, F)")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	verifiedRows, err := queryRows[verifiedLinkRow](ctx, eng, "vlink(F, T, P)")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return outcomeRows, loserRows, verifiedRows, nil
+}
+
+// evaluateCLI is the historical subprocess path (TRUST_EVAL_MODE=cli): three
+// `mkit eval` invocations staged through a temp file.
+func (e *Engine) evaluateCLI(request DeriveRequest, input deriveInput) ([]outcomeRow, []loserRow, []verifiedLinkRow, error) {
 	mkitBin := mkitBinary()
 	policyFile, err := e.resolvePolicyFile(request.EntityType, request.PolicyVersion)
 	if err != nil {

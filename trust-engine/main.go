@@ -56,9 +56,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// SIGHUP reloads policies (e.g. after a new policy version is deployed).
-	// A failed reload keeps the previous policies in force and is logged;
-	// it never stops the server and never swaps in unvalidated policies.
+	// SIGHUP reloads policies and taxonomies (e.g. after a new policy or
+	// steward-accepted taxonomy version is deployed). A failed reload keeps
+	// the previous state in force and is logged; it never stops the server
+	// and never swaps in unvalidated files.
 	sighup := make(chan os.Signal, 1)
 	signal.Notify(sighup, syscall.SIGHUP)
 	go func() {
@@ -71,6 +72,21 @@ func main() {
 				"policies reloaded on SIGHUP",
 				"policy_versions", formatPolicyVersions(engine.PolicyVersions()),
 			)
+			if err := engine.ReloadTaxonomies(); err != nil {
+				logger.Error("taxonomy reload on SIGHUP failed; previous taxonomies kept", "error", err)
+			}
+		}
+	}()
+
+	// Background taxonomy ticker: steward-accepted versions appear within a
+	// couple of seconds without any stat/glob work on the derive hot path.
+	go func() {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			if err := engine.ReloadTaxonomies(); err != nil {
+				logger.Error("taxonomy ticker reload failed; previous taxonomies kept", "error", err)
+			}
 		}
 	}()
 

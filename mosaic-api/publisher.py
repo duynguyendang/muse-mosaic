@@ -383,16 +383,6 @@ async def resolve_flow(
             }
         },
     )
-    # Wonder adjudicates escalations only, and only if configured.
-    wonder_notes = await _maybe_adjudicate(settings, steward_queue, request, decision_id)
-    if wonder_notes:
-        ledger.store_agent_trace(
-            settings.database_path,
-            decision_id,
-            "wonder",
-            {"notes": wonder_notes},
-            created_at,
-        )
     return response, proposal
 
 
@@ -955,47 +945,6 @@ def _structure_downgrades(
             )
         )
     return dropped_attrs, dropped_nested, conflicts, stewards, False
-
-
-async def _maybe_adjudicate(
-    settings: Settings,
-    stewards: list[StewardItem],
-    request: ResolveRequest,
-    decision_id: str,
-) -> list[dict[str, Any]]:
-    """Wonder adjudicates escalations only, and only if configured.
-
-    Returns note dicts (also persisted to agent_traces by the caller).
-    Unconfigured -> labelled stub, never simulated as real (CSD 2.9).
-    """
-    model_id = getattr(settings, "wonder_model_id", "") or ""
-    notes: list[dict[str, Any]] = []
-    if not stewards:
-        return notes
-    if not model_id or settings.use_mock_muse:
-        for item in stewards[:1]:
-            notes.append(
-                {
-                    "status": "not_available",
-                    "attribute": item.attribute,
-                    "note": "Wonder: not available in this run (no verified model id).",
-                }
-            )
-        return notes
-    from meta_tooling import wonder_adjudicate
-
-    for item in stewards:
-        notes.append(
-            await wonder_adjudicate(
-                settings,
-                attribute=item.attribute,
-                entity_type=item.entity_type,
-                entity_id=item.entity_id,
-                evidence={"decision_id": decision_id, "fallback": item.fallback},
-                wonder_model_id=model_id,
-            )
-        )
-    return notes
 
 
 def assemble_and_validate(

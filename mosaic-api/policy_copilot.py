@@ -3,10 +3,9 @@
 The architecture rule of the whole product is "proposers never publish".
 The Copilot follows it one level up: a model (or, in mock mode, a small
 deterministic parser) may only *propose* a change, expressed in a CLOSED
-vocabulary (``PolicySpec``). The live proposer is **Wonder when a
-``WONDER_MODEL_ID`` is pinned** (one schema-reasoning call per draft),
-Muse otherwise — see ``propose_channel``. Everything after that is
-deterministic code:
+vocabulary (``PolicySpec``). The live proposer is the single configured
+model (``LLM_MODEL``, muse-spark; one call per draft) — see
+``proposer_channel``. Everything after that is deterministic code:
 
 1. ``PolicySpec`` validates the proposal (known base profile, tier 1..3,
    identifier-shaped names). Anything outside the vocabulary is refused as
@@ -118,19 +117,14 @@ _TIER_WORDS = {"highest": 3, "top": 3, "most trusted": 3, "lowest": 1, "least tr
 _SRC = r"([a-z][a-z0-9_-]*)"
 
 
-def propose_channel(settings: Settings) -> tuple[str, str]:
+def proposer_channel(settings: Settings) -> tuple[str, str]:
     """(model_id, channel) for the governance proposer.
 
-    Multi-model split: **Wonder maps instructions when pinned** (schema
-    reasoning, 1 call per draft — position B of the Wonder plan); Muse stays
-    the fallback so a deployment without a pinned Wonder id behaves exactly
-    as before. Mock mode never resolves a model id at all.
+    Single-model deployment: the one configured model (``LLM_MODEL``)
+    drives every live governance hook. Mock mode never resolves a model id.
     """
     if settings.use_mock_muse:
         return "", "mock"
-    wonder = (getattr(settings, "wonder_model_id", "") or "").strip()
-    if wonder:
-        return wonder, "wonder"
     return settings.muse_model_id, "live"
 
 
@@ -178,14 +172,14 @@ def mock_propose(instruction: str, base_profile: str) -> PolicySpec:
 async def live_propose(
     settings: Settings, instruction: str, base_profile: str
 ) -> tuple[PolicySpec, dict[str, Any]]:
-    """One Wonder/Muse call: NL instruction -> validated closed PolicySpec.
+    """One model call: NL instruction -> validated closed PolicySpec.
 
     Returns the spec and the model usage, so a verification run can log what
     the call actually cost (evidence discipline: numbers with receipts).
     """
     from meta_client import chat_json
 
-    model_id, _channel = propose_channel(settings)
+    model_id, _channel = proposer_channel(settings)
     parsed, usage = await chat_json(
         settings,
         model=model_id,
@@ -332,7 +326,7 @@ async def draft(settings: Settings, instruction: str, base_profile: str) -> dict
     if profile is None:
         return _refused("invalid", f"Unknown base profile {base_profile!r}.")
 
-    _model, proposer = propose_channel(settings)
+    _model, proposer = proposer_channel(settings)
     usage: dict[str, Any] | None = None
     try:
         if settings.use_mock_muse:
