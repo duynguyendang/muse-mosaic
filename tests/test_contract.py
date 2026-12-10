@@ -668,8 +668,10 @@ def test_manglekit_version_pin_is_coherent():
 
     adapter_go = (ROOT / "trust-engine" / "adapter.go").read_text(encoding="utf-8")
     (go_version,) = re.findall(r'ManglekitVersion\s*=\s*"([^"]+)"', adapter_go)
-    dockerfile = (ROOT / "trust-engine" / "Dockerfile").read_text(encoding="utf-8")
-    (docker_version,) = re.findall(r"ARG MANGLEKIT_VERSION=(v\S+)", dockerfile)
+    # In-process evaluation: the pin lives in trust-engine/go.mod now (the
+    # Dockerfile no longer builds a separate mkit binary).
+    gomod = (ROOT / "trust-engine" / "go.mod").read_text(encoding="utf-8")
+    (docker_version,) = re.findall(r"github\.com/duynguyendang/manglekit\s+(v\S+)", gomod)
     conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
     (test_version,) = re.findall(r'MANGLEKIT_VERSION = "([^"]+)"', conftest)
     assert go_version == docker_version == test_version
