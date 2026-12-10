@@ -60,6 +60,13 @@ def test_run_logs_are_complete_records() -> None:
                 assert call.get("name") and call.get(
                     "status"
                 ), f"{path.name}: every verification call needs a name and a status"
+        elif harness == "scripts/bench_v020.py":
+            # local benchmark records: both arms carry latency percentiles
+            for arm in ("batch", "incremental"):
+                section = log.get(arm) or {}
+                assert (
+                    section.get("p50_ms") is not None and section.get("p95_ms") is not None
+                ), f"{path.name}: {arm} section without p50/p95 latencies"
         else:
             raise AssertionError(
                 f"{path.name} has unknown harness {harness!r}; "

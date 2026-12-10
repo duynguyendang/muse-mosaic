@@ -4,6 +4,24 @@ All notable changes to Muse Mosaic are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-10
+
+Documentation sync + measured v0.2.0 benchmarks. No runtime behavior changes.
+
+### Added
+
+- `BenchmarkDeriveInProcess` (Go) and `scripts/bench_v020.py` with witness
+  logs under `docs/runs/20261210-trust-engine-bench.txt` and
+  `docs/runs/20261210-incremental-match-bench.json`.
+
+### Changed
+
+- `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, and `docs/TEST-REPORT.md`
+  synced to the v0.2.0 architecture: single-model muse-spark, in-process
+  Manglekit evaluation, Tier-1 AI Steward + G1, G5 induction, incremental
+  matching, and the MCP trust gate. Historical 2026-11-06 benchmark rows are
+  retained and labelled as baselines.
+
 ## [0.2.0] - 2026-12-10
 
 The Tier-1 AI Steward release: a single governed model, an in-process

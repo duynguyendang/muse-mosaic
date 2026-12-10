@@ -87,8 +87,9 @@ access control, multi-tenancy, analytics dashboards, mobile/responsive UI.
 |---|---|---|---|
 | `web/` (static files, served by `mosaic-api` at `/` in dev; separately deployable) | Any static host | Display only: the studio cockpit (`index.html` + `studio.js` + prebuilt `studio.css`); read live ledger numbers, never derive them in the browser | Call an engine directly, hold secrets, decide a publish |
 | `mosaic-api` (Python/FastAPI + uvicorn, `:8000` published) | `mosaic-api/` image | Orchestrate: ingest → match → graph → derive → structure → answer → steward loop; merge proposer outputs; enforce the publisher gate | Run Splink matching, run Datalog derivation, publish without a decision id, write a golden bypassing the ledger |
-| `matching-engine` (Python/FastAPI + DuckDB, `:8081` internal only) | `matching-engine/` image | Statistical matching only: blocking, comparisons, EM weights/probabilities, connected-component clusters via `POST /match` | Publish, choose a winner, decide authority, create taxonomy terms, write anywhere |
-| `trust-engine` (Go + pinned manglekit binary, `:8080` internal only) | `trust-engine/` image | Derivation only: authority, verified, event/time/TTL, link proof, cluster rules, taxonomy check via `POST /derive` | Assemble JSON, validate documents, write the ledger, serve a public port |
+| `matching-engine` (Python/FastAPI + DuckDB, `:8081` internal only) | `matching-engine/` image | Statistical matching only: blocking, comparisons, EM weights/probabilities, connected-component clusters via `POST /match`, plus single-record scoring via `POST /match/incremental` | Publish, choose a winner, decide authority, create taxonomy terms, write anywhere |
+| `trust-engine` (Go + Manglekit linked in-process, `:8080` internal only) | `trust-engine/` image | Derivation only: authority, verified, event/time/TTL, link proof, cluster rules, taxonomy check via `POST /derive`; profile previews via `POST /metrics` | Assemble JSON, validate documents, write the ledger, serve a public port |
+| `mcp-server` (Python MCP stdio, no listening port) | `mcp-server/` | Read-only trust gate for external AI agents: `get_verified_golden`, `check_action_permission`, `explain_decision` over Bearer-token mosaic-api calls; strict segment validation + fail-closed on upstream errors | Write anywhere, call engines directly, hold ledger DB access |
 
 Shared infrastructure: one SQLite file (`DATABASE_PATH`, default
 `/app/state/mosaic.db` on the `mosaic-state` volume) owned exclusively by
@@ -113,8 +114,10 @@ policy versions and Splink/embedding status.
 |---|---|
 | `ingest.py` | Fragment/document intake, JSON shape validation, type detection, blocking-key flattening |
 | `proposer.py` + `subagents.py` (Scout, Linker, Cluster, Taxonomist, Critic) | Muse boundary: strict `json_schema` calls, claims only, abstain-never-guess; mock mode deterministic for tests |
-| `meta_client.py`, `meta_tooling.py` | Bounded retry (429/500/503, `Retry-After`, ≤3), 30 s circuit breaker; conditional Wonder (pinned: Copilot mapping + escalation adjudication, else labelled stub), Prompt Guard labelled heuristic otherwise |
-| `splink_adapter.py` (+ in-process fallback `splink_local.py`) | Matching-engine HTTP client; `SPLINK_UNAVAILABLE` fallback to Muse + fuzzy; never publishes on fallback alone |
+| `meta_client.py`, `meta_tooling.py` | Bounded retry (429/500/503, `Retry-After`, ≤3), 30 s circuit breaker; single-model (`LLM_MODEL`) escalation adjudication notes and Prompt Guard labelled heuristic otherwise |
+| `ai_steward.py` + `steward_service.py` | Tier-1 AI Steward: `pending_ai` queue, 4 read-only ledger tools, closed verdict schema, full fact-set dry-run parity; terminal actions (`reject`/`split`) always escalate to Tier-2 humans; sampled-overturn circuit breaker. Business logic extracted from HTTP routes, shared by human route and AI path (`source="ai-steward"`, Datalog G1-gated) |
+| `rule_induction.py` + `routes/induction.py` | G5: mine accepted/rejected merge labels + unmapped categorical values into taxonomy-synonym drafts, Shadow Replay via `/metrics` + `/derive`, human promote gate writes a new taxonomy version |
+| `splink_adapter.py` (+ in-process fallback `splink_local.py`) | Matching-engine HTTP client incl. `run_splink_incremental`; `SPLINK_UNAVAILABLE` fallback to Muse + fuzzy; never publishes on fallback alone |
 | `graph.py` | Source + Derived graph, Pathfinder, blast-radius, orphan/stale/duplicate analysers, cluster Entity nodes + `cluster_member` edges |
 | `trust.py`, `policies.py` | Fail-closed derive client (20 s timeout, strict re-validation); read-only versioned policy mirror + allow-list |
 | `publisher.py`, `ledger.py`, `schema.sql` | Gated writes, whole-document validation, nested `purchased_products` assembly, idempotency, tombstones, steward queue, `agent_traces` |
@@ -125,17 +128,18 @@ policy versions and Splink/embedding status.
 
 | File | Owns |
 |---|---|
-| `main.go` | HTTP surface (`GET /health`, `POST /derive`), fail-closed envelopes on every error path |
-| `adapter.go` | Policy + taxonomy loading and validation, SIGHUP policy reload (validate-then-swap, failed reload keeps old policies), request contract validation |
-| `derive.go` | Time canonicalization (whole minutes since 2026-01-01+07:00), three `mkit eval` queries, golden/conflict/steward/verified-link mapping |
-| `policies/*.{json,mg}` | Authority matrices, critical attributes, rule set R1–R4 + L1/C1/C2/T1/I1 — versioned, the only place ranks live |
+| `main.go` | HTTP surface (`GET /health`, `POST /derive`, `POST /metrics`, `POST /reload-taxonomies`), background taxonomy ticker (2s) + SIGHUP reloads, fail-closed envelopes on every error path |
+| `adapter.go` | Policy + taxonomy loading and validation, SIGHUP policy reload (validate-then-swap, failed reload keeps old policies), throttled taxonomy recheck on access, request contract validation |
+| `eval.go` | In-process Manglekit evaluation via the public SDK (`Client.Engine()`): per-request engine, local JSON flattener with `%d` integers (no magnitude bound); `TRUST_EVAL_MODE=cli` keeps the historical subprocess path for debugging |
+| `derive.go` | Time canonicalization (whole minutes since the earliest fact in the request), three in-process queries (`outcome`/`loser`/`vlink`), golden/conflict/steward/verified-link mapping; steward deadlines anchored to real event time |
+| `policies/*.{json,mg}` | Authority matrices, critical attributes, rule set R1–R4 + L1/C1/C2/T1/I1 + G1 (AI-steward authority gate) — versioned, the only place ranks live |
 
 ### 5.3 `matching-engine`
 
 | File | Owns |
 |---|---|
-| `main.py` | `GET /health` (service + `splink_version`/`duckdb_version`/`splink_enabled`), `POST /match` contract validation (unknown blocking/comparison/policy → 422; disabled → 503) |
-| `splink_engine.py` | Deterministic exact-identifier blocking + connected components; EM weights best-effort; per-pair `blocking_rule` evidence and `meets_threshold` flag |
+| `main.py` | `GET /health` (service + `splink_version`/`duckdb_version`/`splink_enabled`), `POST /match` contract validation (unknown blocking/comparison/policy → 422; disabled → 503), `POST /match/incremental` (score new records against supplied existing rows by deterministic blocking; only affected clusters returned) |
+| `splink_engine.py` | Deterministic exact-identifier blocking + connected components; EM weights best-effort; per-pair `blocking_rule` evidence and `meets_threshold` flag; `run_incremental` prefilter for single-record scoring without EM training |
 
 ---
 
@@ -274,8 +278,8 @@ adaptation (local-only `docs/internal/research/Kaggle-test-dataset.md`, finding 
   and `embedding`-bearing facts rejected), DDL gate columns, `mg ↔ JSON`
   coherence, fail-closed API with the engine down.
 - **Rules** (`test_rules_user.py`, `test_rules_product.py`): G-01..G-20,
-  P-01..P-06 + T1 through a live trust-engine (`mkit eval`, three queries
-  per derive).
+  P-01..P-06 + T1 through a live trust-engine (in-process Manglekit eval,
+  three queries per derive).
 - **Hidden connection** (`test_hidden.py`): H-01 chain publishes with verified
   links, H-02 broken chain escalates explicitly (C2), H-03 trap not merged
   (C1 on the exact-tie).
@@ -302,22 +306,25 @@ Compose topology: `mosaic-api` (`:8000` published) + `trust-engine`
 `:8081`, no published port). Named volumes: `mosaic-state` (ledger),
 `mosaic-taxonomy` (shared, hot-reloaded by trust-engine, writable by
 mosaic-api for Accept). Env-only config (`USE_MOCK_MUSE`,
-`META_MODEL_API_KEY`, `MUSE_MODEL_ID`, `WONDER_MODEL_ID`,
+`META_MODEL_API_KEY`, `LLM_MODEL` (single model, muse-spark;
+`WONDER_MODEL_ID` is deprecated and ignored if still set),
 `SPLINK_ENABLED`, `TRUST_ENGINE_URL`, `MATCHING_ENGINE_URL`,
 `DATABASE_PATH`, `TAXONOMY_DIR`, `POLICY_DIR`,
 `EMBEDDING_MODEL/VERSION/DIM`); images pin
 `fastapi/pydantic/uvicorn/httpx`, `splink==5.0.0`, `duckdb==2.0.0`,
-`go 1.25`, and the manglekit commit. `docker compose config` validates the
+`go 1.25`, and the manglekit version pinned in `trust-engine/go.mod`
+(evaluated in-process; `TRUST_EVAL_MODE=cli` is the debug-only subprocess
+fallback). `docker compose config` validates the
 tree; the Go service additionally honours SIGHUP for validated
-policy reloads (failed reload keeps serving the old policy).
+policy reloads (failed reload keeps serving the old policy) and reloads
+taxonomies on a 2s ticker plus `POST /reload-taxonomies`.
 
 ---
 
 ## 12. Open items and non-goals
 
 - Demo video recording and submission checklist.
-- Single-container manglekit-subprocess fallback (only the Splink half of
-  the fallback topology is implemented).
+- Recorded 3-minute demo cut is scripted in `README.md` but not yet filmed.
 - Embedding model/version/dimension unpinned → vector recall stays skipped;
   `display_name` authority matrix assigned in `pol-2026-10-28-v1` (agreeing names publish R1; v1 still escalates, pinned by tests).
 - What this document is *not*: a benchmark report, a production hardening

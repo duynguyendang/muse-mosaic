@@ -5,47 +5,58 @@ before quoting any number; this page is evidence of one run, not a guarantee.
 
 | | |
 | --- | --- |
-| Date | 2026-11-06 |
-| Commit | branch `main` (2026-11-06: breaker enforcement, M4 ladder, trap suite, publication policy; see per-change logs under `docs/runs/`) |
+| Date | 2026-12-10 |
+| Commit | `main` at `aa12fcc` (v0.2.0 merge of `dev`) plus pre-release hardening `948b3fb`, the benchmark/docs sync on `dev`; see per-change logs under `docs/runs/` |
 | Python | 3.12.3 |
 | pytest | 9.1.1 |
 | Go | 1.25.1 |
-| manglekit | `v0.0.0-20260330150740-81e7572ffb31` (pinned in `tests/conftest.py`) |
-| Scope | Full suite, lint, format, Go checks, and the measured benchmarks listed below |
+| manglekit | `v0.0.0-20260330150740-81e7572ffb31` (pinned in `trust-engine/go.mod`, evaluated in-process) |
+| Scope | Full suite, lint, format, Go checks, and the measured benchmarks listed below (2026-11-06 live rows retained as historical baselines) |
 
 ## Verdict
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Python tests | `python3 -m pytest -q` | **444 passed, 0 failed**, 119.46 s (2026-11-06; log `docs/runs/20261106T051929Z-pytest-45b168156cb9.txt`) |
-| Lint | `ruff check mosaic-api matching-engine scripts tests shared` | **clean** |
-| Format | `black --check mosaic-api matching-engine scripts tests shared` | **clean**, 114 files unchanged |
+| Python tests | `python3 -m pytest -q` | **482 passed, 1 failed**, 125 s (2026-12-10 local run; the single failure is the pre-existing Olist environment dependency — raw dataset absent at `/tmp/opencode/olist` locally; GitHub Actions `checks` is green on the same commits) |
+| Lint | `ruff check mosaic-api matching-engine mcp-server scripts tests shared` | **clean** |
+| Format | `black --check mosaic-api matching-engine mcp-server scripts tests shared` | **clean**, 123 files unchanged |
 | Go format | `gofmt -l .` | **clean**, no output |
 | Go vet | `go vet ./...` | **clean**, no output |
-| Go tests | `go test -count=1 ./...` | **ok**, 0.046 s |
+| Go tests | `go test -count=1 ./...` | **ok** |
 
 The suite is not a mock-only suite. `tests/conftest.py` builds the pinned
-`mkit` binary, starts the real trust-engine on a free port, and starts the
-Splink matching-engine; rule cases run through the real `mkit eval` path. The
-run needs no external network and no Meta API key.
+`mkit` binary (still used by the Policy Copilot compile check and the
+`TRUST_EVAL_MODE=cli` fallback), starts the real trust-engine on a free
+port — which now evaluates Manglekit **in-process**, no subprocess per
+derive — and starts the Splink matching-engine; rule cases run through the
+real derivation path. The run needs no external network and no Meta API key.
 
 ```text
 $ python3 -m pytest -q
-444 passed in 119.46s (0:01:59)
+482 passed, 1 failed (pre-existing Olist raw-dataset env dependency, local only) in 125.48s
 
-$ python3 -m ruff check mosaic-api matching-engine scripts tests shared
+$ python3 -m ruff check mosaic-api matching-engine mcp-server scripts tests shared
 All checks passed!
 
-$ python3 -m black --check mosaic-api matching-engine scripts tests shared
-All done! 114 files would be left unchanged.
+$ python3 -m black --check mosaic-api matching-engine mcp-server scripts tests shared
+All done! 123 files would be left unchanged.
 
 $ cd trust-engine && gofmt -l . && go vet ./... && go test -count=1 ./...
-ok  github.com/duynguyendang/muse-mosaic/trust-engine  0.046s
+ok  github.com/duynguyendang/muse-mosaic/trust-engine
 ```
 
 ## Suite inventory
 
-444 collected tests across 44 files. Since the 2026-11-05 snapshot (381):
+483 collected tests across 48 files. The 2026-12-10 refresh adds four files —
+`test_hardening.py` (17: read-path auth, demo gating, persistent freeze,
+ingest/upload limits, CSV injection, G1, 2030 dates, static-exemption shape,
+streaming ingest), `test_mcp_server.py` (9: MCP tool cores, protocol smoke,
+path traversal, fail-closed upstream, pending-hint filtering),
+`test_ai_steward.py` (8: Tier-1 approval under retail, G1 blocks, strict
+escalation, suggest mode, overturn breaker, queue migration), and
+`test_rule_induction.py` (3: G5 draft→promote→publish loop, promote gate,
+token-boundary matching) — and `test_matching_engine.py` grew 3 → 5 with the
+incremental-matching contract. Since the 2026-11-05 snapshot (381):
 eight new files — `test_traps.py` (the six release-gate traps),
 `test_engine_router.py` (deterministic matcher router),
 `test_auto_witness.py` (the auto floor gate, 12 cases),
@@ -84,12 +95,14 @@ Per file:
 | `test_entity_judging.py` | 19 | Per-entity judging, grouping prompt, admission contract |
 | `test_onboarding.py` | 16 | Profiling, mapping refusals, taxonomy bootstrap, policy derivation, all-or-nothing bundles, approve-then-load |
 | `test_semantic_rules.py` | 15 | S1 `semantic_phone`, S2 `semantic_email`, S3 guard, against the live engine |
-| `test_policy_copilot.py` | 18 | Closed vocabulary, deterministic compile, engine verdict, refusal with a reason; Wonder routes the live proposal when pinned, Muse is the fallback, drafts are labelled and never applied |
+| `test_policy_copilot.py` | 18 | Closed vocabulary, deterministic compile, engine verdict, refusal with a reason; the single live model proposes via `proposer_channel`, drafts are labelled and never applied |
+| `test_hardening.py` | 17 | Read-path auth (PII reads gated, health/static exempt), demo routes opt-in, persistent autonomy freeze, ingest HMAC-before-parse + streaming 20 MiB cap, chunked upload cap, CSV formula escaping, G1 authority, 2030 dates, root-only static exemption |
 | `test_auto_witness.py` | 12 | Auto floor gate: witness must be live-judged with SHA, model id and precision >= floor on every judgeable set; mock/missing/below-floor/all-unjudged refused; unjudged sets excluded as no-evidence; startup refuses auto without it |
 | `test_jobs.py` | 12 | Enqueue, run, replay, resume, retry, cancel, budgets, breaker stops the build |
 | `test_spec_files.py` | 11 | Shipped specs load from data; invalid specs fail closed; a new entity is a data drop |
 | `test_schema_contract.py` | 10 | Roles, normalizers, prompt compiler, privacy gate, verdict cache keys |
 | `test_proposer_real.py` | 9 | Fail-fast config and strict output validation without network or credit |
+| `test_mcp_server.py` | 9 | MCP tool cores vs a mocked mosaic-api (golden, permission allow vs `No trusted value`, pending hints), real stdio protocol smoke, path-traversal rejection, upstream fail-closed, server-side pending filters |
 | `test_inbox.py` | 9 | File and signed-webhook intake queues jobs, never derives |
 | `test_onboarding_review.py` | 9 | Pending bundle refused by both loaders; accept binds reviewer to the review digest; tamper and re-approval refused; CLI `--accept`/`--show-review` covered |
 | `test_splink.py` | 8 | S-01..S-04: hidden chain found, trap separate, malformed response fails closed |
@@ -97,6 +110,7 @@ Per file:
 | `test_reference.py` | 8 | Read-only reference endpoints and demo kill switch |
 | `test_engine_router.py` | 8 | Router is a pure function of shape and identifier coverage; stable across labels; most-demanding entity decides |
 | `test_suggestions.py` | 8 | G4 queue: suggest/canary persist proposals; exactly-once accept/reject; labels never applied to goldens; canary determinism |
+| `test_ai_steward.py` | 8 | Tier-1 AI steward: retail address approval publishes, G1 blocks phone, strict always escalates, suggest records without publishing, reject always escalates, dry-run fact-set parity, overturn breaker persists freeze, two-tier queue migration |
 | `test_ui_wiring.py` | 7 | DOM ids referenced by `studio.js` exist in `index.html`; file split guards |
 | `test_rules_product.py` | 7 | P-01..P-06 product category through the live engine |
 | `test_export.py` | 7 | Export shape, lineage per field, policy/taxonomy versions, verify page |
@@ -106,13 +120,14 @@ Per file:
 | `test_policy_thresholds.py` | 7 | Policy-borne M3 breaker knobs; borderline-band and breaker validation fail closed; unknown threshold keys stay forward-compatible |
 | `test_traps.py` | 6 | Release-gate traps: handler bypass, tampered stored field, expired approval, replayed decision id, policy-version mismatch, house-number neighbour |
 | `test_taxonomy_accept.py` | 4 | Steward-only new term, new version, re-derive |
-| `test_meta_tooling.py` | 5 | Wonder pinned-vs-stubbed reports configuration (never success); stub paths never touch the network; Prompt Guard stays a labelled local heuristic |
-| `test_auth.py` | 4 | Token gates every write; reads stay open |
+| `test_meta_tooling.py` | 5 | Single-model adjudication stub paths never touch the network and report configuration (never success); Prompt Guard stays a labelled local heuristic |
+| `test_auth.py` | 4 | Token gates every API route incl. PII reads; health/static exempt |
 | `test_analyser.py` | 4 | Orphan, stale and duplicate findings become steward items; overdue scan |
 | `test_taxonomy.py` | 3 | Versioned vocabulary and exact synonym mapping (incl. the shipped publication taxonomy) |
 | `test_structure.py` | 3 | Whole-document validation; mismatch withholds the golden |
 | `test_olist_brazilian.py` | 3 | Real Olist data end to end on an isolated stack |
-| `test_matching_engine.py` | 3 | Health, `/match` contract, proposer-only behaviour |
+| `test_matching_engine.py` | 5 | Health, `/match` contract, proposer-only behaviour, `/match/incremental` affected-cluster contract |
+| `test_rule_induction.py` | 3 | G5 loop: seed facts+labels → draft with shadow replay → promote writes taxonomy version → next resolve publishes in mock mode; promote refused when counterexamples dominate; token-boundary matching |
 | `test_hidden.py` | 3 | H-01..H-03 hidden-connection scene at the gate |
 | `test_csv_upload.py` | 3 | CSV parsing and `/upload` |
 | `test_idempotency.py` | 2 | Same key and hash replays; different hash does not |
@@ -134,8 +149,11 @@ Per file:
 | Candidate matching scales without a global cap | `test_muse_candidates.py` (55) | verified |
 | Verdict cache never changes a decision, prompt edits invalidate | `test_muse_candidates.py` | verified |
 | Taxonomy extension accepts only attested, related terms | `test_taxonomy_proposals.py` (34) | verified |
-| Copilot cannot write policy or Datalog | `test_policy_copilot.py` (14) | verified |
-| Wonder is pinned and verified live: Copilot mapping, closed-vocab refusal, escalation adjudication (3 calls, 2,288 tokens, `muse-wonder-1.0`) | `docs/runs/20261106T051617Z-wonder-45b168156cb9.json`, `test_policy_copilot.py` (18), `test_meta_tooling.py` (5) | verified |
+| Copilot cannot write policy or Datalog | `test_policy_copilot.py` (18) | verified |
+| Historical (2026-11-06): Wonder pinned and verified live, Copilot mapping + closed-vocab refusal + escalation adjudication (3 calls, 2,288 tokens, `muse-wonder-1.0`); superseded 2026-12-10 by the single-model `verify_model.py` harness | `docs/runs/20261106T051617Z-wonder-45b168156cb9.json`, `test_policy_copilot.py` (18), `test_meta_tooling.py` (5) | verified (historical) |
+| Tier-1 AI Steward never bypasses Datalog G1 and never self-executes terminal actions | `test_ai_steward.py` (8), `test_hardening.py` (17) | verified |
+| G5 induction drafts are inert until human promotion; shadow replay + support gates hold | `test_rule_induction.py` (3) | verified |
+| MCP trust gate fails closed on traversal, bad identifiers and upstream errors | `test_mcp_server.py` (9) | verified |
 | Conditional Meta tools are not simulated; stub paths never touch the network | `test_meta_tooling.py` (5) | verified |
 | UI references only existing DOM ids | `test_ui_wiring.py` (7) | verified |
 | Entity schema contracts ship as validated data; a bad spec never half-loads | `test_spec_files.py` (11) | verified |
@@ -154,11 +172,15 @@ Per file:
 
 ## Measured benchmarks
 
-These are model or scale measurements, not unit tests. They need a live key for
-the Muse arms; the numbers below are the ones recorded in `README.md`.
+These are model or scale measurements, not unit tests. The Muse arms need a
+live key; the 2026-12-10 rows are zero-token local measurements with witness
+logs under `docs/runs/`. Historical 2026-11-06 rows are retained verbatim as
+baselines.
 
 | Benchmark | Arm | Result | Status |
 | --- | --- | --- | --- |
+| `BenchmarkDeriveInProcess` (`go test -bench`, 8-fact user cluster, `pol-retail-balanced-v1`) | In-process Manglekit derive (validate → canonicalize → 3 SDK queries) | 13.7–17.9ms/op across 3 count runs, ~6.96MB/op, Ryzen 9 5900HS | measured (local, 2026-12-10; `docs/runs/20261210-trust-engine-bench.txt`) |
+| `scripts/bench_v020.py` (300 synthetic records + 1 new) | Batch `POST /match` vs incremental `POST /match/incremental` | Batch runs 0.64/0.70/1.22s (p50 **0.70s**); incremental p50 **3.5ms**, p95 **5.5ms** (20 runs), exactly 1 affected cluster | measured (local TestClient, zero network, 2026-12-10; `docs/runs/20261210-incremental-match-bench.json`) |
 | `eval_muse_scale.py`, 10k people | String rules | 255/600 semantic links, 116 false merges | measured (mock) |
 | `eval_muse_scale.py`, 10k people | Muse `high` | 584/600, **0 false merges**, 225 calls, 366 s, ~790k tokens | measured (live) |
 | `eval_muse_scale.py`, 10k people | Muse `medium` | 590/600, **0 false merges** | measured (live, cached) |
@@ -174,7 +196,7 @@ the Muse arms; the numbers below are the ones recorded in `README.md`.
 | `eval_muse_candidates.py`, 282 Kaggle variants | Muse | 227 links vs 225 deterministic, 0 false merges | measured (live) |
 | `eval_taxonomy_gap.py`, Kaggle 389 products | Rules / Muse + evidence | 389 unified, 0 wrong, 0 held | measured (live engine) |
 | `eval_taxonomy_gap.py`, semantic 88 records | Muse + evidence | 58 unified, 0 fragmented, 0 wrong | measured (live engine, pre-digit-fix caveat) |
-| `verify_wonder.py`, 3 calls | Wonder `muse-wonder-1.0` | Copilot in-vocab → `compiled` (2-line diff, `mkit`-verified), time-window instruction → `unsupported` refusal, escalation → `adjudicated` steward note; **2,288 total tokens** | measured (live, logged 2026-11-06, `docs/runs/20261106T051617Z-wonder-45b168156cb9.json`) |
+| Historical (2026-11-06) `verify_wonder.py`, 3 calls | Wonder `muse-wonder-1.0` | Copilot in-vocab → `compiled` (2-line diff, `mkit`-verified), time-window instruction → `unsupported` refusal, escalation → `adjudicated` steward note; **2,288 total tokens**; superseded by single-model `verify_model.py` | measured (live, logged 2026-11-06, `docs/runs/20261106T051617Z-wonder-45b168156cb9.json`) |
 
 ### Ground-truth accuracy (labelled pair sets, `eval_deepmatcher.py`)
 

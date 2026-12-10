@@ -465,3 +465,80 @@ func TestTaxonomyReloadsOnlyViaReloadTaxonomies(t *testing.T) {
 		t.Fatal("tax-v2 not picked up by the throttled recheck")
 	}
 }
+
+// BenchmarkDeriveInProcess measures the real in-process Manglekit derive
+// path (validate -> canonicalize -> SDK eval x3 queries -> map output) on a
+// realistic multi-fact user cluster under pol-retail-balanced-v1.
+func BenchmarkDeriveInProcess(b *testing.B) {
+	b.ReportAllocs()
+	polDir := b.TempDir()
+	userDir := filepath.Join(polDir, "user")
+	if err := os.MkdirAll(userDir, 0o755); err != nil {
+		b.Fatal(err)
+	}
+	for _, srcDir := range []string{
+		filepath.Join("policies", "user"),
+		filepath.Join("..", "data", "retail-balanced", "policies", "user"),
+	} {
+		for _, pattern := range []string{"*.json", "*.mg"} {
+			files, err := filepath.Glob(filepath.Join(srcDir, pattern))
+			if err != nil {
+				b.Fatal(err)
+			}
+			for _, path := range files {
+				raw, err := os.ReadFile(path)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(userDir, filepath.Base(path)), raw, 0o644); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
+	}
+	taxDir, err := filepath.Abs(filepath.Join("..", "data", "mock", "taxonomy"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err := os.Stat(taxDir); err != nil {
+		b.Skipf("no taxonomy dir: %v", err)
+	}
+	engine, err := NewEngine(polDir, taxDir)
+	if err != nil {
+		b.Fatal(err)
+	}
+	fact := func(id, attr, value, source string, rank int, verified bool) CandidateFact {
+		return CandidateFact{
+			FactID: id, EntityType: "user", EntityID: "P-001", Attribute: attr,
+			Value: value, Source: source, SourceID: id + "-src", AuthorityRank: rank,
+			EventTime: "2026-10-27T09:00:00+07:00", Verified: &verified, TTLSeconds: 31536000,
+		}
+	}
+	req := DeriveRequest{
+		DecisionID: "bench-derive", EntityType: "user", EntityID: "P-001",
+		IdempotencyKey: "bench-derive", PayloadHash: "bench-hash",
+		PolicyVersion: "pol-retail-balanced-v1", TaxonomyVersion: "tax-user-2026-10-27-v1",
+		CandidateFacts: []CandidateFact{
+			fact("f-phone-sap", "phone", "+84900000001", "sap-like", 1, true),
+			fact("f-phone-ciam", "phone", "+84900000002", "ciam-like", 3, false),
+			fact("f-email-ciam", "email", "an@example.com", "ciam-like", 1, true),
+			fact("f-email-sf", "email", "an@example.com", "salesforce-like", 2, true),
+			fact("f-addr-ticket", "address", "12 Le Loi", "ticket-verified", 1, true),
+			fact("f-addr-sf", "address", "12 Le Loi", "salesforce-like", 2, false),
+			fact("f-name-sap", "display_name", "An Van", "sap-like", 1, true),
+			fact("f-name-ciam", "display_name", "An Van", "ciam-like", 3, false),
+		},
+		Links: []linkInput{
+			{FromFactID: "f-email-ciam", ToFactID: "f-email-sf", Proof: "exact_email", Proposer: "bench"},
+		},
+	}
+	if _, err := engine.Derive(req); err != nil {
+		b.Fatalf("warmup derive failed: %v", err)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := engine.Derive(req); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
