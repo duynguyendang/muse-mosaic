@@ -63,16 +63,17 @@ def build_payload(key: str = "demo-webhook-1") -> dict[str, Any]:
 
 def run_demo(base_url: str, secret: str, token: str, timeout: float) -> int:
     body = json.dumps(build_payload(), ensure_ascii=False).encode()
-    headers = {
+    post_headers = {
         "Content-Type": "application/json",
         "X-Mosaic-Signature": sign_body(secret, body),
     }
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    # Client-level auth: every request (webhook POST, job polls, golden
+    # fetch) carries the Bearer token, not just the signed POST.
+    auth_headers = {"Authorization": f"Bearer {token}"} if token else {}
 
-    with httpx.Client(base_url=base_url.rstrip("/"), timeout=30.0) as client:
+    with httpx.Client(base_url=base_url.rstrip("/"), headers=auth_headers, timeout=30.0) as client:
         started = time.perf_counter()
-        response = client.post("/ingest/webhook", content=body, headers=headers)
+        response = client.post("/ingest/webhook", content=body, headers=post_headers)
         print(f"POST /ingest/webhook -> HTTP {response.status_code}")
         if response.status_code != 202:
             raise SystemExit(f"webhook rejected: {response.text[:500]}")
@@ -81,7 +82,12 @@ def run_demo(base_url: str, secret: str, token: str, timeout: float) -> int:
         deadline = time.time() + timeout
         job: dict[str, Any] = {}
         while time.time() < deadline:
-            job = client.get(f"/jobs/{job_id}").json()
+            job_resp = client.get(f"/jobs/{job_id}")
+            if job_resp.status_code != 200:
+                raise SystemExit(
+                    f"job poll failed: HTTP {job_resp.status_code}: {job_resp.text[:500]}"
+                )
+            job = job_resp.json()
             print(f"  job {job_id}: status={job.get('status')}")
             if job.get("status") in TERMINAL_STATUSES:
                 break
