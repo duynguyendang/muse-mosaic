@@ -160,6 +160,46 @@ class ResolveRequest(StrictModel):
     fragments: list[Fragment] = Field(min_length=1)
 
 
+class IngestEventRequest(StrictModel):
+    """Single-record real-time event intake (POST /ingest/event).
+
+    One provenance-bearing source observation for one entity, optionally
+    without an entity_id (the endpoint resolves it via incremental
+    matching, fail-closed). `policy_version`, when supplied, must equal the
+    entity type's active policy version — v1 does not route historical
+    policy versions.
+    """
+
+    entity_type: str = Field(pattern=ENTITY_TYPE_PATTERN)
+    entity_id: str | None = Field(default=None, min_length=1)
+    source: str = Field(min_length=1)
+    source_id: str = Field(min_length=1)
+    authority_rank: int = Field(ge=1)
+    event_time: datetime
+    verified: bool = False
+    ttl_seconds: int = Field(default=86400, gt=0)
+    attributes: dict[str, str] = Field(min_length=1)
+    policy_version: str | None = None
+    idempotency_key: str | None = None
+
+    @field_validator("event_time")
+    @classmethod
+    def _event_time_has_timezone(cls, value: datetime) -> datetime:
+        return _require_timezone(value, "event_time")
+
+    @field_validator("attributes")
+    @classmethod
+    def _attributes_well_formed(cls, value: dict[str, str]) -> dict[str, str]:
+        import re
+
+        for key, item in value.items():
+            if not re.fullmatch(ATTRIBUTE_PATTERN, key):
+                raise ValueError(f"invalid attribute name {key!r}")
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError(f"attribute {key!r} must be a non-empty string")
+        return value
+
+
 class ResolveResponse(StrictModel):
     decision_id: str = Field(min_length=1)
     entity_type: str = Field(pattern=ENTITY_TYPE_PATTERN)

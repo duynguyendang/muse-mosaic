@@ -17,9 +17,9 @@ jobs:
       - name: Install MCP server deps
         run: pip install -r mcp-server/requirements.txt
       - name: Ruff (lint)
-        run: ruff check mosaic-api matching-engine mcp-server scripts tests shared
+        run: ruff check mosaic-api matching-engine mcp-server scripts examples tests shared
       - name: Black (format check)
-        run: black --check mosaic-api matching-engine mcp-server scripts tests shared
+        run: black --check mosaic-api matching-engine mcp-server scripts examples tests shared
       - name: Full test suite (live trust-engine + matching-engine)
         run: python -m pytest -q
 
