@@ -19,8 +19,8 @@ Operational boundaries and rules for AI agents working in this repository.
 ## Verification Commands
 
 - **Unit tests:** `python3 -m pytest -q`
-- **Lint:** `python3 -m ruff check mosaic-api matching-engine mcp-server scripts tests shared`
-- **Format check:** `python3 -m black --check mosaic-api matching-engine mcp-server scripts tests shared`
+- **Lint:** `python3 -m ruff check mosaic-api matching-engine mcp-server scripts examples tests shared`
+- **Format check:** `python3 -m black --check mosaic-api matching-engine mcp-server scripts examples tests shared`
 - **Trust engine:** `cd trust-engine && go vet ./... && go test -count=1 ./...`
 
 ## Harness Paths

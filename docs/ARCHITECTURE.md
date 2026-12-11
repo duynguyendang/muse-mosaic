@@ -164,6 +164,15 @@ upload/dataset → ingest (validate) → MATCH, in parallel as proposers:
 `/upload` only validates and proposes links — it never publishes, never
 derives, never writes the ledger.
 
+`POST /ingest/event` is the synchronous real-time path for one event:
+`run_splink_incremental` scores the new record against existing candidate
+facts (v1 loads the full entity-type fact set — O(N), demo scale), entity
+resolution is fail-closed (multi-entity ambiguity → `409` before any
+derivation), then the merged stored+incoming facts go through the same
+`resolve_flow` as `/resolve`. Contrast `POST /ingest/webhook`, which is
+HMAC-verified, enqueues a build job, and derives asynchronously in the
+worker. Runnable clients for both paths live in `examples/`.
+
 ### 6.2 Steward loop (the only human path)
 
 `approve` / `reject` / `split` / `Accept` never edit in place. Approve
@@ -268,6 +277,8 @@ adaptation (local-only `docs/internal/research/Kaggle-test-dataset.md`, finding 
 | `POST /match` | flattened fragments, `policy_version`, `blocking`, `threshold` | clusters + per-pair `match_weight/match_probability/blocking_rule`, `meets_threshold` | unavailable set, never partial clusters presented as complete |
 | `POST /derive` | candidate facts, policy + taxonomy versions, links | golden facts, conflicts, steward items, verified links | 4xx contract/version/link errors, 5xx engine errors — always `fail_closed: true`, never partial goldens |
 | `POST /build`, `POST /resolve` | dataset / fragments (+ idempotency key) | golden(s) or escalate/deny + steward queue + decision id | 422 bad input, 409 key reuse, 503 engine/proposer down (no partial writes) |
+| `POST /ingest/event` | one provenance-bearing event (`IngestEventRequest`) | golden/escalate/deny + steward queue + `incremental_match` telemetry + latencies | 409 ambiguous multi-entity match (zero writes), 422 schema/attribute/policy, 503 engine down fail-closed |
+| `POST /ingest/webhook` | HMAC-signed `BuildRequest` | `202` + job id (async build via worker) | 503 no secret configured, 401 bad signature, 413 oversize (streamed cap) |
 | `GET /health` (mosaic-api) | — | api/engine/splink status, versions, active policy versions | never 500s on downstream failure; reports `down`/`unavailable` instead |
 
 ---

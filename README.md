@@ -114,11 +114,18 @@ MOSAIC_API_BASE_URL=http://127.0.0.1:8000 MOSAIC_API_TOKEN=<token> python3 mcp-s
 # check_action_permission answers allowed=true + proof, or "No trusted value".
 ```
 
+**Real-time single-event ingest:** `POST /ingest/event` scores one event with
+incremental matching, resolves its entity fail-closed (ambiguous multi-entity
+matches return `409`), and derives synchronously through the in-process
+trust-engine. Try it end-to-end with the runnable examples in
+[`examples/`](examples/README.md) (`realtime_rest_demo.py`,
+`webhook_ingest_demo.py`, plus copy-pasteable `curl` recipes).
+
 ---
 
 ## Key Verified Benchmarks
 
-Comprehensive verified benchmark results across 483 automated tests:
+Comprehensive verified benchmark results across 490 automated tests:
 
 - **Semantic Disambiguation (10,000 entities, 4,496 pairs):**
   - *Standard string rules:* 255/600 recovered, **116 false merges**.
@@ -171,6 +178,7 @@ Comprehensive verified benchmark results across 483 automated tests:
 ├── trust-engine/      # High-performance Go service executing Manglekit Datalog Horn clauses in-process
 ├── matching-engine/   # Splink 5 + DuckDB candidate clustering service (+ /match/incremental)
 ├── mcp-server/        # Thin MCP trust gate for external AI agents (get_verified_golden / check_action_permission / explain_decision)
+├── examples/          # Runnable REST + HMAC-webhook integration demos (POST /ingest/event, downstream gating, steward approve, explain)
 ├── shared/            # Shared Splink core used by both matching transports
 ├── web/               # Studio UI (HTML/Tailwind/JS), brand assets, and architecture slides
 ├── data/              # Policy profiles (strict_bcbs239, retail_balanced, analytical_mesh), mock data, entity schema contracts (data/schemas/)

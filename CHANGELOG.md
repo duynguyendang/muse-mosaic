@@ -4,6 +4,27 @@ All notable changes to Muse Mosaic are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- **`POST /ingest/event`** — synchronous real-time single-event ingest:
+  incremental Splink matching (policy-driven threshold/blocking) →
+  fail-closed entity resolution (ambiguous multi-entity matches return
+  `409` before any derivation; matcher-unavailable isolates a new entity)
+  → stored-fact carry-forward + per-attribute fragments → the same
+  `resolve_flow` derivation as `/resolve`, with incremental-match latency
+  telemetry in the response. Body-size streamed cap and Bearer auth parity
+  with the webhook path.
+- **`examples/`** — runnable `realtime_rest_demo.py` (clean publish →
+  downstream allow → conflict quarantine → steward approve → proof) and
+  `webhook_ingest_demo.py` (raw-hex HMAC signature, terminal-status job
+  polling), plus `examples/README.md` with copy-pasteable curl recipes.
+
+### Changed
+
+- CI lint/format now covers `examples/`.
+
 ## [0.2.1] - 2026-12-10
 
 Documentation sync + measured v0.2.0 benchmarks. No runtime behavior changes.
