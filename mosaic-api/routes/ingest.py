@@ -92,7 +92,9 @@ async def ingest_webhook(request: Request) -> dict[str, Any]:
 # zero network/LLM calls; in live mode resolve_flow's proposer phase uses
 # the existing bounded budgets — this endpoint adds no LLM call of its own
 # and never waits on one beyond resolve_flow. Unresolved disputes enqueue
-# to steward_queue through the normal publisher gate.
+# to steward_queue through the normal publisher gate. When the caller
+# supplies entity_id explicitly, the scan+match is skipped entirely and
+# incremental_match.status reports "skipped" with 0.0 ms latency.
 #
 # v1 limitation: existing matching rows are loaded by scanning every
 # candidate fact of the entity type (O(N) per event), which is fine at
@@ -177,6 +179,24 @@ def _event_sha12(req: IngestEventRequest) -> tuple[str, str]:
     return full[:12], full
 
 
+def _allocate_event_entity_id(sha_full: str, known_ids: set[str]) -> str:
+    """Allocate a fresh ``ev-`` entity id from the event digest, bounded.
+
+    Tries 12..64 hex chars in steps of 4; if every prefix collides, falls
+    back to ``ev-{sha12}-{counter}`` with an increasing counter. Always
+    terminates (the counter suffix space is unbounded) — unlike a naive
+    extend-until-unique loop over a fixed 12-char digest.
+    """
+    for n in range(12, len(sha_full) + 1, 4):
+        candidate = f"ev-{sha_full[:n]}"
+        if candidate not in known_ids:
+            return candidate
+    counter = 1
+    while f"ev-{sha_full[:12]}-{counter}" in known_ids:
+        counter += 1
+    return f"ev-{sha_full[:12]}-{counter}"
+
+
 @router.post("/ingest/event")
 async def ingest_event(request: Request) -> dict[str, Any]:
     started = time.perf_counter()
@@ -203,29 +223,41 @@ async def ingest_event(request: Request) -> dict[str, Any]:
 
     sha12, sha_full = _event_sha12(req)
     new_fragment_id = f"ev-{sha12}"
+    # Attribute validation runs on every path (422 on unknown attributes),
+    # even when the incremental scan itself is skipped below.
     new_row = _build_match_row(req.entity_type, new_fragment_id, req.attributes)
-    existing_rows, fact_to_entity = _load_existing_match_rows(current, req.entity_type)
 
-    threshold = float(getattr(policy.splink, "threshold", 0.9) or 0.9)
-    blocking = list(getattr(policy.splink, "blocking", None) or ["email", "phone", "order_id"])
-    match_started = time.perf_counter()
-    match_out = await asyncio.to_thread(
-        run_splink_incremental,
-        [new_row],
-        existing_rows,
-        enabled=current.splink_enabled,
-        threshold=threshold,
-        blocking=blocking,
-        service_url=current.matching_service_url,
-        policy_version=policy.policy_version,
-        work_id=f"ingest-event-{sha12}",
-        known_policy_versions=sorted({p.policy_version for p in policies.values()}),
-    )
-    match_latency_ms = round((time.perf_counter() - match_started) * 1000, 3)
+    if req.entity_id is not None:
+        # Keyed fast path: the caller already named the entity, so the
+        # O(N) existing-row scan and incremental match would only waste
+        # latency. Stored-fact carry-forward below still applies.
+        target_entity_id = req.entity_id
+        match_out: dict[str, Any] = {
+            "status": "skipped",
+            "affected_clusters": [],
+            "candidates_considered": 0,
+        }
+        match_latency_ms = 0.0
+    else:
+        existing_rows, fact_to_entity = _load_existing_match_rows(current, req.entity_type)
+        threshold = float(getattr(policy.splink, "threshold", 0.9) or 0.9)
+        blocking = list(getattr(policy.splink, "blocking", None) or ["email", "phone", "order_id"])
+        match_started = time.perf_counter()
+        match_out = await asyncio.to_thread(
+            run_splink_incremental,
+            [new_row],
+            existing_rows,
+            enabled=current.splink_enabled,
+            threshold=threshold,
+            blocking=blocking,
+            service_url=current.matching_service_url,
+            policy_version=policy.policy_version,
+            work_id=f"ingest-event-{sha12}",
+            known_policy_versions=sorted({p.policy_version for p in policies.values()}),
+        )
+        match_latency_ms = round((time.perf_counter() - match_started) * 1000, 3)
 
-    # Resolve the target entity fail-closed, before any derivation writes.
-    target_entity_id = req.entity_id
-    if target_entity_id is None:
+        # Resolve the target entity fail-closed, before any derivation writes.
         matched_entities: list[str] = []
         for cluster in match_out.get("affected_clusters", []):
             for member_id in cluster.get("member_ids", []):
@@ -242,16 +274,7 @@ async def ingest_event(request: Request) -> dict[str, Any]:
         if matched_entities:
             target_entity_id = matched_entities[0]
         else:
-            target_entity_id = new_fragment_id
-            suffix_at = 12
-            known_ids = {
-                eid
-                for etype, eid in ledger.fetch_entities(current.database_path)
-                if etype == req.entity_type
-            }
-            while target_entity_id in known_ids:
-                target_entity_id = f"ev-{sha_full[:suffix_at]}"
-                suffix_at += 4
+            target_entity_id = _allocate_event_entity_id(sha_full, set(fact_to_entity.values()))
 
     # Carry stored facts forward so prior attributes survive the event and
     # conflicting values properly trigger disputes in the engine.

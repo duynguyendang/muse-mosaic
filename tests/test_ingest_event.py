@@ -240,3 +240,92 @@ def test_ingest_event_response_contract_and_validation(api_client):
         ),
     )
     assert naive.status_code == 422
+
+
+def test_allocate_event_entity_id_terminates_when_full_hash_collides():
+    from routes.ingest import _allocate_event_entity_id
+
+    sha_full = "a" * 64
+    assert _allocate_event_entity_id(sha_full, set()) == f"ev-{'a' * 12}"
+    known = {f"ev-{'a' * n}" for n in range(12, 65, 4)}
+    assert _allocate_event_entity_id(sha_full, known) == f"ev-{'a' * 12}-1"
+    known.add(f"ev-{'a' * 12}-1")
+    assert _allocate_event_entity_id(sha_full, known) == f"ev-{'a' * 12}-2"
+
+
+def test_ingest_event_with_explicit_entity_id_skips_incremental_scan(api_client, monkeypatch):
+    import routes.ingest as ingest_routes
+
+    def boom(*args, **kwargs):  # pragma: no cover - failure is the assertion
+        raise AssertionError("run_splink_incremental must be skipped for keyed events")
+
+    monkeypatch.setattr(ingest_routes, "run_splink_incremental", boom)
+    response = api_client.post(
+        "/ingest/event",
+        json=_event(entity_id="P-500", idempotency_key="evt-keyed-1"),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["entity_id"] == "P-500"
+    assert body["verdict"] == "published", body
+    assert body["incremental_match"]["status"] == "skipped"
+    assert body["incremental_match"]["latency_ms"] == 0.0
+    assert body["incremental_match"]["affected_clusters"] == []
+    assert body["incremental_match"]["candidates_considered"] == 0
+
+
+def test_webhook_demo_sends_bearer_on_poll_and_golden(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+
+    import httpx
+
+    spec = importlib.util.spec_from_file_location(
+        "webhook_ingest_demo",
+        Path(__file__).resolve().parents[1] / "examples" / "webhook_ingest_demo.py",
+    )
+    assert spec is not None and spec.loader is not None
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+
+    seen: list[tuple[str, str]] = []
+    state = {"poll_ok": True}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, request.headers.get("authorization", "")))
+        if request.url.path == "/ingest/webhook":
+            return httpx.Response(202, json={"job_id": "job-1"})
+        if request.url.path == "/jobs/job-1":
+            if not state["poll_ok"]:
+                return httpx.Response(401, json={"detail": "unauthorized"})
+            return httpx.Response(
+                200,
+                json={
+                    "status": "published",
+                    "result": {"goldens": [{"entity_id": "cluster-1", "entity_type": "user"}]},
+                },
+            )
+        if request.url.path == "/golden/user/cluster-1":
+            return httpx.Response(200, json={"entity_id": "cluster-1", "attributes": {}})
+        return httpx.Response(404)
+
+    real_client = httpx.Client
+
+    def factory(*args, **kwargs):
+        kwargs["transport"] = httpx.MockTransport(handler)
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr(demo.httpx, "Client", factory)
+    assert demo.run_demo("http://testserver", "demo-secret", "s3cret", 5.0) == 0
+    assert [path for path, _ in seen] == [
+        "/ingest/webhook",
+        "/jobs/job-1",
+        "/golden/user/cluster-1",
+    ]
+    assert all(auth == "Bearer s3cret" for _, auth in seen), seen
+
+    # Fail-fast: a 401 poll must abort immediately, not spin to timeout.
+    seen.clear()
+    state["poll_ok"] = False
+    with pytest.raises(SystemExit, match="job poll failed"):
+        demo.run_demo("http://testserver", "demo-secret", "s3cret", 5.0)

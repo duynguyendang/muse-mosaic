@@ -4,6 +4,23 @@ All notable changes to Muse Mosaic are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-11
+
+### Fixed
+
+- **Webhook demo auth**: `examples/webhook_ingest_demo.py` now sends the
+  Bearer token at `httpx.Client` level so job polling and golden fetches
+  authenticate too (previously only the signed POST did), and fails fast
+  on non-200 job polls instead of spinning until timeout.
+- **Bounded `ev-` ID allocation**: `_allocate_event_entity_id` tries
+  12→64 hex-char prefixes then a `-1/-2/...` counter suffix, so allocation
+  always terminates even on full-digest collisions.
+- **Keyed-event fast path**: `POST /ingest/event` with a caller-supplied
+  `entity_id` skips the O(N) existing-row scan and incremental match,
+  reporting `incremental_match.status == "skipped"` with `latency_ms 0.0`
+  (frozen response keys unchanged).
+
+
 ## [0.3.0] - 2026-12-11
 
 ### Added
