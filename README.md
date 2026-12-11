@@ -5,7 +5,7 @@
 **Autonomous Entity Resolution & Data Assembly with Deterministic Proof**  
 *Many fragments, one trusted picture — with mathematical proof for every attribute, and `No trusted value` when proof runs out.*
 
-[Overview](#what-is-muse-mosaic) • [Architecture](#core-architecture-the-3-pillars) • [Policy Profiles](#policy-profiles) • [Quick Start](#quick-start) • [Benchmarks](#key-verified-benchmarks) • [Demo Video](#demo-video) • [Changelog](CHANGELOG.md) • [Architecture Doc](docs/ARCHITECTURE.md)
+[Overview](#what-is-muse-mosaic) • [Architecture](#core-architecture-the-3-pillars) • [Policy Profiles](#policy-profiles) • [Quick Start](#quick-start) • [Benchmarks](#key-verified-benchmarks) • [Changelog](CHANGELOG.md) • [Architecture Doc](docs/ARCHITECTURE.md)
 
 ---
 
@@ -162,19 +162,6 @@ Detailed breakdowns and witness logs:
 
 ---
 
-## Demo Video
-
-- **Video Walkthrough (YouTube):** [Watch the 3-minute Demo Walkthrough on YouTube](https://www.youtube.com/watch?v=dA8yXEgUzsA)
-- **Interactive Architecture Slide:** Open [`web/intro.html`](web/intro.html) locally or directly via the Studio.
-
-### 3-minute demo script (2026-12-10 cut)
-
-1. **0:00–0:25 — Hook:** an OTP dispatch targets one specific customer. The MCP `check_action_permission` tool answers `No trusted value` for `phone` — the disputed number was never verified into a golden, so nothing is sent.
-2. **0:25–1:05 — Splink + Datalog:** a rebuild shows Splink proposing clusters (incremental matching scores just the new record against affected clusters) and the in-process trust-engine deriving goldens with per-attribute proof in ~14ms.
-3. **1:05–2:10 — AI Steward Tier-1:** the escalation sits in `pending_ai`; the steward calls its read-only tools live on screen, proposes the new phone, and the dry-run is **blocked by G1** — the item lands in Tier-2 Pending Human with the investigation, evidence ids and rationale attached. The same steward *can* resolve `address` under `retail_balanced`.
-4. **2:10–2:45 — Profiles + proof:** switch `retail_balanced` ↔ `strict_bcbs239` and watch the same clusters flip between published and quarantined; open the Visual Proof Certificate (`/verify/{decision_id}`) for the full lineage of one golden.
-
----
 
 ## Repository Layout
 
