@@ -32,31 +32,26 @@ When an AI agent executes a refund, dispatches an order, or delivers a one-time 
 ## Core Architecture: The 3 Pillars
 
 ```text
-  Enterprise Fragments (SAP, Salesforce, CIAM)
-                       │
-       ┌───────────────┴───────────────┐
-       ▼                               ▼
- [1. Splink Engine]             [2. muse-spark (single model)]
- Identifier Blocking & Scale     Semantic Reasoning (Nicknames, Diacritics)
- (3.3M pairs ➔ 207 clusters)     (Bounded prompts, schema-enforced claims)
- + incremental single-record          │
-   scoring (/match/incremental)       ▼
-       │                        [2b. Tier-1 AI Steward]
-       └───────────────┬───────────────┘ Investigates escalations with read-only
-                       │ (Proposals & Claims only)   ledger tools; G1-bounded,
-                       ▼                          terminal actions always escalate
-             [3. Trust Engine]                    to Tier-2 humans
-             Manglekit Horn Clauses Datalog (Go, in-process)
-             Deterministic O(V+E) Fixpoint Proof
-                       │
-         ┌─────────────┴─────────────┐
-         ▼                           ▼
-  [Golden Record]            [Quarantine / Hold]
-  (lineage + proof)          (No trusted value)
-         │
-         ▼
- [MCP Trust Gate]  external agents ask check_action_permission
-                   and only act on allowed=true + proof
+UPSTREAM (sources & intake)
+  CRM / ERP / CIAM records
+  POST /ingest/event     real-time, synchronous
+  POST /ingest/webhook   HMAC-signed, async job
+  POST /upload · POST /jobs · Inbox poller
+        │
+        ▼
+MUSE MOSAIC CORE
+  Splink 5 (batch + 3.5 ms incremental) ─┐
+  muse-spark proposers (claims only)    ─┤ proposals
+                                          ▼
+  Trust Engine — Manglekit Datalog in-process (~14 ms)
+        ├─► SQLite WAL Ledger → verified goldens (proof per field)
+        └─► Quarantine → Tier-1 AI Steward → Datalog G1
+              → Tier-2 Human → G5 Rule Induction (shadow replay)
+        │
+        ▼
+DOWNSTREAM (act only on proof)
+  MCP Trust Gate (mcp-server) · REST /downstream/{agent}
+  Export & Proof (/export, /verify/{id})
 ```
 
 1. **Splink (Scale):** High-speed identifier blocking on emails and phones. Slashes the O(N²) search space down to candidate clusters in milliseconds (under 4ms for 2,554 shards); `POST /match/incremental` scores a single new record against the existing set and returns only affected clusters (measured p50 3.5ms vs 0.70s full batch over 300 synthetic records, 2026-12-10 — see Benchmarks).
@@ -125,7 +120,17 @@ trust-engine. Try it end-to-end with the runnable examples in
 
 ## Key Verified Benchmarks
 
-Comprehensive verified benchmark results across 490 automated tests:
+Comprehensive verified benchmark results across 493 automated tests:
+
+| Headline result | Measured |
+| --- | --- |
+| Semantic disambiguation (10,000 entities) | **584/600** recovered · **0** false merges (100% precision) vs 116 false merges (string rules) |
+| Incremental vs batch matching (300 records) | **3.5 ms** p50 vs **0.70 s** batch (~200× faster, 0 LLM calls) |
+| In-process Datalog derivation (8-fact cluster) | **13.7–17.9 ms/op** (~14 ms, zero subprocesses) |
+| DeepMatcher DBLP-ACM dirty (live witness) | F1 **23.9% → 89.9%** (92.1% precision; `auto` stays refused below the 99.5% floor) |
+| Clean-run human touch | **0.0%** manual touch · fail-closed isolation on conflicts |
+
+Detailed breakdowns and witness logs:
 
 - **Semantic Disambiguation (10,000 entities, 4,496 pairs):**
   - *Standard string rules:* 255/600 recovered, **116 false merges**.
@@ -165,7 +170,7 @@ Comprehensive verified benchmark results across 490 automated tests:
 ### 3-minute demo script (2026-12-10 cut)
 
 1. **0:00–0:25 — Hook:** an OTP dispatch targets one specific customer. The MCP `check_action_permission` tool answers `No trusted value` for `phone` — the disputed number was never verified into a golden, so nothing is sent.
-2. **0:25–1:05 — Splink + Datalog:** a rebuild shows Splink proposing clusters (incremental matching scores just the new record against affected clusters) and the in-process trust-engine deriving goldens with per-attribute proof in ~9ms.
+2. **0:25–1:05 — Splink + Datalog:** a rebuild shows Splink proposing clusters (incremental matching scores just the new record against affected clusters) and the in-process trust-engine deriving goldens with per-attribute proof in ~14ms.
 3. **1:05–2:10 — AI Steward Tier-1:** the escalation sits in `pending_ai`; the steward calls its read-only tools live on screen, proposes the new phone, and the dry-run is **blocked by G1** — the item lands in Tier-2 Pending Human with the investigation, evidence ids and rationale attached. The same steward *can* resolve `address` under `retail_balanced`.
 4. **2:10–2:45 — Profiles + proof:** switch `retail_balanced` ↔ `strict_bcbs239` and watch the same clusters flip between published and quarantined; open the Visual Proof Certificate (`/verify/{decision_id}`) for the full lineage of one golden.
 
