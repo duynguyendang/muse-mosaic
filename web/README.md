@@ -18,6 +18,12 @@ demo counts).
 | Steward Workbench | `js/views/steward.js` | `GET /steward/pending` (+`?status=ai_resolved&tier=ai`), approve/reject/split, `GET /api/v1/autonomy/status`, `GET /api/v1/induction/drafts`, promote |
 | Policy & Models | `js/views/policy_models.js` | `POST /api/v1/pipeline/copilot/draft`, `POST /api/v1/pipeline/apply-policy`, `GET/POST /api/v1/llm/config`, `POST /api/v1/llm/test` |
 
+The header **Dataset pill** opens the Dataset & Batch Build modal
+(`#source-modal`, `js/components/dataset_modal.js`): pick a built-in dataset
+(`GET /datasets/catalog` → `GET /datasets/{id}`) or upload fragments
+(`POST /upload`, grouped into documents), then run the full batch build
+(`POST /build`) — KPIs, Explorer and the steward badge refresh afterwards.
+
 Cross-cutting components: the pure-SVG Cluster & Provenance Graph
 (`js/components/cluster_graph.js`, fed by `GET /graph/...`) and the slide-over
 Proof & Time-Travel Lineage Drawer (`js/components/proof_drawer.js`, fed by
@@ -36,6 +42,7 @@ opened from Explorer, the Event Lab result, and the Steward Workbench.
 | `js/core/shortcuts.js` | `Cmd/Ctrl+K` command palette, `Escape` layering, steward keys |
 | `js/components/cluster_graph.js` | Pure-SVG radial graph: source/value/entity/golden nodes, labeled Splink/Ember/Datalog edges, click-to-inspect |
 | `js/components/proof_drawer.js` | Proof drawer (summary timeline + conflicts, graph tab, raw JSON tab) |
+| `js/components/dataset_modal.js` | Dataset & Batch Build modal (catalog picker, upload, `POST /build`, post-build refresh) |
 | `js/views/*.js` | One module per view (see table above) |
 
 ## Design system & accessibility

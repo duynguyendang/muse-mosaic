@@ -4,6 +4,31 @@ All notable changes to Muse Mosaic are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-15
+
+### Fixed
+
+- **Dataset & Batch Build modal restored**: `#dataset-pill` opens the
+  `#source-modal` dialog again (catalog picker via `GET /datasets/catalog` +
+  `GET /datasets/{id}`, fragment upload via `POST /upload` grouped into
+  documents, batch cleansing via `POST /build` with post-build refresh of
+  KPIs/Explorer/steward badge) instead of silently switching to the Live
+  Event Lab. New `web/js/components/dataset_modal.js` + API wrappers
+  (`fetchDatasetCatalog`, `fetchDatasetPayload`, `uploadDatasetFile`,
+  `runBatchBuild`); also reachable from the command palette.
+- **Simulator preset idempotency**: Live Event Lab presets now mint unique
+  per-click `source_id`/`idempotency_key` suffixes (and the conflict preset
+  targets the last clean `entity_id`), so repeated Clean → Send clicks return
+  HTTP 200 instead of the 409 idempotency collision. Backend idempotency
+  semantics are unchanged (manual duplicate-key tests still possible via the
+  editable payload).
+
+### Changed
+
+- `tests/test_ui_wiring.py` 13 → 15 (`test_dataset_modal_and_simulator_hotfix`,
+  catalog→build E2E); `web/studio.css` rebuilt (25,289 bytes). Suite:
+  506 passed / 507 collected (1 pre-existing Olist env failure).
+
 ## [0.4.0] - 2026-12-15
 
 ### Added

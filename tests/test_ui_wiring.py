@@ -25,6 +25,7 @@ EXPECTED_JS_MODULES = [
     "js/core/shortcuts.js",
     "js/components/cluster_graph.js",
     "js/components/proof_drawer.js",
+    "js/components/dataset_modal.js",
     "js/views/overview.js",
     "js/views/simulator.js",
     "js/views/explorer.js",
@@ -346,3 +347,68 @@ def test_simulator_steward_proof_e2e(api_client):
         "/downstream/otp", params={"entity_type": "user", "entity_id": "P-901", "field": "phone"}
     )
     assert otp_restored.json()["answer"] == "golden", otp_restored.text
+
+
+def test_dataset_modal_and_simulator_hotfix(api_client):
+    """v0.4.1: #dataset-pill opens #source-modal (never the Simulator), the
+    modal module serves, and simulator presets mint unique per-click keys."""
+    html = _html()
+    assert '<dialog id="source-modal"' in html
+    for element_id in (
+        "dataset-catalog-list",
+        "dataset-upload-input",
+        "dataset-run-build",
+        "dataset-modal-close",
+        "dataset-selected-info",
+        "dataset-modal-status",
+    ):
+        assert f'id="{element_id}"' in html, element_id
+    assert 'title="Select a built-in dataset or upload a file to run batch cleansing"' in html
+
+    combined = _combined_js()
+    assert "openDatasetModal" in combined
+    assert "Dataset & Batch Build" in combined
+    main_js = (WEB_ROOT / "js/main.js").read_text(encoding="utf-8")
+    assert 'datasetPill.addEventListener("click", () => switchView("simulator"))' not in main_js
+
+    modal = api_client.get("/js/components/dataset_modal.js")
+    assert modal.status_code == 200, modal.status_code
+    assert "javascript" in modal.headers.get("content-type", "")
+
+    simulator = (WEB_ROOT / "js/views/simulator.js").read_text(encoding="utf-8")
+    assert "sim-clean-1" not in simulator
+    assert "sim-conflict-1" not in simulator
+    assert "Date.now()" in simulator
+
+
+def test_dataset_catalog_build_e2e(te_url, matching_engine, tmp_path):
+    """Catalog -> payload -> POST /build lands rows in the ledger (offline)."""
+    from conftest import make_api_client
+
+    with make_api_client(te_url, tmp_path, matching_service_url=matching_engine) as client:
+        catalog = client.get("/datasets/catalog")
+        assert catalog.status_code == 200, catalog.text
+        datasets = catalog.json()["datasets"]
+        assert datasets, "catalog must list at least one bundled dataset"
+        entry = next((d for d in datasets if d["dataset_id"] == "kaggle"), datasets[0])
+
+        payload = client.get(f"/datasets/{entry['dataset_id']}")
+        assert payload.status_code == 200, payload.text
+        documents = payload.json()["documents"]
+        assert documents, "bundled dataset payload must carry documents"
+
+        built = client.post(
+            "/build",
+            json={
+                "work_id": "work-hotfix-build-1",
+                "idempotency_key": "hotfix-build-1",
+                "dataset": {"documents": documents[:40]},
+            },
+        )
+        assert built.status_code == 200, built.text[:500]
+        body = built.json()
+        assert body["decision_id"]
+        assert body["verdict"] in ("published", "escalated")
+
+        summary = client.get("/datasets/summary").json()
+        assert summary["total_records"] > 0, summary

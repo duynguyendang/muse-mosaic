@@ -13,7 +13,7 @@ function baseEvent(overrides) {
       entity_type: "user",
       entity_id: "P-001",
       source: "sap-like",
-      source_id: "sim-clean-1",
+      source_id: "sim-event",
       authority_rank: 1,
       event_time: new Date().toISOString(),
       verified: true,
@@ -24,26 +24,45 @@ function baseEvent(overrides) {
   );
 }
 
+/* Unique per-click suffix: preset buttons may be clicked repeatedly, and the
+   backend idempotency contract (409 on same key + different payload) must
+   never trip on a re-click — event_time changes every click, so the key has
+   to change with it. Users can still edit the textarea to test 409s manually. */
+function uniqueSuffix() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
+}
+
+/* Entity created by the last clean send; the conflict preset targets it so
+   Clean -> Conflict demonstrates ALLOWED -> FIELD_WITHHELD in two clicks. */
+let lastCleanEntityId = "P-001";
+
 export const PRESETS = {
-  clean: () =>
-    baseEvent({
-      source_id: "sim-clean-1",
-      idempotency_key: "sim-clean-1",
+  clean: () => {
+    const suffix = uniqueSuffix();
+    return baseEvent({
+      entity_id: lastCleanEntityId,
+      source_id: `sim-clean-${suffix}`,
+      idempotency_key: `sim-clean-${suffix}`,
       attributes: { phone: "+84911111111", email: "an@example.com" },
-    }),
-  conflict: () =>
-    baseEvent({
+    });
+  },
+  conflict: () => {
+    const suffix = uniqueSuffix();
+    return baseEvent({
+      entity_id: lastCleanEntityId,
       source: "ticket",
-      source_id: "sim-conflict-1",
+      source_id: `sim-conflict-${suffix}`,
       authority_rank: 3,
       verified: false,
-      idempotency_key: "sim-conflict-1",
+      idempotency_key: `sim-conflict-${suffix}`,
       attributes: { phone: "+84922222222" },
-    }),
+    });
+  },
   ambiguous: () => {
+    const suffix = uniqueSuffix();
     const payload = baseEvent({
-      source_id: "sim-ambiguous-1",
-      idempotency_key: "sim-ambiguous-1",
+      source_id: `sim-ambiguous-${suffix}`,
+      idempotency_key: `sim-ambiguous-${suffix}`,
       attributes: { email: "shared@example.com" },
     });
     delete payload.entity_id;
@@ -216,6 +235,9 @@ export async function runSimulation() {
       { label: "Client round trip", ms: timed.elapsedMs, color: "#2563eb" },
     ]);
     renderResult(payload, data, null);
+    if (payload.entity_id || data.entity_id) {
+      lastCleanEntityId = payload.entity_id || data.entity_id;
+    }
     setState({ simResult: data });
     await downstreamPreviews(payload, data.entity_id);
     showToast(`Event applied — verdict ${data.verdict}.`, data.verdict === "published" ? "ok" : "warn");
@@ -235,6 +257,7 @@ export async function runSimulation() {
 
 export async function runPreset(name) {
   const payload = (PRESETS[name] || PRESETS.clean)();
+  if (name === "clean" && payload.entity_id) lastCleanEntityId = payload.entity_id;
   const editor = byId("sim-payload");
   if (editor) editor.value = JSON.stringify(payload, null, 2);
   updateSnippets(payload);
