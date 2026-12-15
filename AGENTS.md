@@ -23,10 +23,6 @@ Operational boundaries and rules for AI agents working in this repository.
 - **Format check:** `python3 -m black --check mosaic-api matching-engine mcp-server scripts examples tests shared`
 - **Trust engine:** `cd trust-engine && go vet ./... && go test -count=1 ./...`
 
-## Google Drive Sync
-- When starting work from a `[READY]` plan, check `02-plans` in Drive via `gws-drive`.
-- After completing any task that changes matching logic, `trust-engine/policies/*.mg`, `steward_queue` / AI Steward flows, or setup commands, load the `drive-sync` skill and sync `03-as-built/` (and `Section 6. Execution Log` if from a plan).
-
 ## Harness Paths
 
 Harness configurations and tools live under `.agents/`:
