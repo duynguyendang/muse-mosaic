@@ -1,0 +1,109 @@
+/* Muse Mosaic Studio — semantic design tokens (zero-build, no CDN).
+   Light is the default; [data-theme="dark"] on <html> flips every surface.
+   Tailwind utilities handle layout; these variables carry meaning (trust
+   states) so a status colour never depends on a single hardcoded palette. */
+:root {
+  --bg-canvas: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f8fafc;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-body: #334155;
+  --text-muted: #64748b;
+  --status-golden: #059669;
+  --status-golden-surface: #ecfdf5;
+  --status-quarantine: #d97706;
+  --status-quarantine-surface: #fffbeb;
+  --status-g1-lock: #b45309;
+  --status-ai: #4b41e1;
+  --status-error: #dc2626;
+  --status-error-surface: #fef2f2;
+  --skeleton-base: #e2e8f0;
+  --skeleton-sheen: #f8fafc;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #0b1220;
+  --bg-surface: #111a2e;
+  --bg-surface-muted: #16233c;
+  --border-subtle: #24334f;
+  --border-strong: #33496e;
+  --text-primary: #e2e8f0;
+  --text-body: #cbd5e1;
+  --text-muted: #94a3b8;
+  --status-golden: #34d399;
+  --status-golden-surface: #064e3b;
+  --status-quarantine: #fbbf24;
+  --status-quarantine-surface: #451a03;
+  --status-g1-lock: #f59e0b;
+  --status-ai: #a5b4fc;
+  --status-error: #f87171;
+  --status-error-surface: #450a0a;
+  --skeleton-base: #1e293b;
+  --skeleton-sheen: #334155;
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+code, pre, .font-code-sm, .font-code-md {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Collapsed left rail: icons only (labels hide, rail narrows via Tailwind). */
+[data-sidebar="collapsed"] .rail-label {
+  display: none;
+}
+[data-sidebar="collapsed"] #studio-rail {
+  width: 4rem;
+}
+
+/* Skeleton loading (initial paint has no numbers until the API answers). */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 25%,
+    var(--skeleton-sheen) 37%,
+    var(--skeleton-base) 63%
+  );
+  background-size: 400% 100%;
+  animation: studio-shimmer 1.4s ease infinite;
+  border-radius: 0.25rem;
+  color: transparent !important;
+}
+@keyframes studio-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+
+.flow-line {
+  stroke-dasharray: 4 4;
+  animation: studio-dash 30s linear infinite;
+}
+@keyframes studio-dash {
+  to { stroke-dashoffset: -1000; }
+}
+
+.toast-enter {
+  animation: studio-toast-in 180ms ease-out;
+}
+@keyframes studio-toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ping, .animate-pulse, .flow-line, .skeleton, .toast-enter {
+    animation: none !important;
+  }
+}

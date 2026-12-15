@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuild web/studio.css (Tailwind v3) so the cockpit has no runtime CDN
 # dependency for styling. Output is committed; run this after editing
-# web/index.html, web/studio.js or web/tailwind.config.js.
+# web/index.html, web/js/**, web/tokens.css or web/tailwind.config.js.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"

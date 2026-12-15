@@ -1,866 +1,466 @@
 <!DOCTYPE html>
-
-<html lang="en"><head>
+<html lang="en" data-theme="light" data-sidebar="expanded">
+<head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Muse Mosaic — Autonomous Data Assembly Studio MVP</title>
+<title>Muse Mosaic — Neuro-Symbolic Data Trust Studio</title>
 <link rel="icon" type="image/png" href="./favicon.png"/>
 <link rel="alternate icon" type="image/svg+xml" href="./logo.svg"/>
-<!-- Google Fonts: Inter & JetBrains Mono -->
-<link href="https://fonts.googleapis.com" rel="preconnect"/>
-<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
-<!-- Material Symbols Outlined -->
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-<!-- Tailwind: prebuilt stylesheet (scripts/build_css.sh); no runtime CDN. -->
+<!-- Zero-build studio shell: design tokens + precompiled Tailwind (scripts/build_css.sh). No runtime CDN. -->
+<link href="./tokens.css" rel="stylesheet"/>
 <link href="./studio.css" rel="stylesheet"/>
-<style>
-    .material-symbols-outlined {
-      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
-      display: inline-block;
-      vertical-align: middle;
-      line-height: 1;
-    }
-    .canvas-dot-grid {
-      background-color: #F1F5F9;
-      background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
-      background-size: 18px 18px;
-    }
-    .flow-line {
-      stroke-dasharray: 4 4;
-      animation: dash 30s linear infinite;
-    }
-    @keyframes dash {
-      to {
-        stroke-dashoffset: -1000;
-      }
-    }
-    .is-demo [data-demo-hidden="1"] { display: none !important; }
-    .skeleton {
-      background: linear-gradient(90deg, #eef2f7 25%, #e2e8f0 37%, #eef2f7 63%);
-      background-size: 400% 100%;
-      animation: shimmer 1.4s ease infinite;
-      border-radius: 3px;
-      color: transparent !important;
-    }
-    @keyframes shimmer {
-      0% { background-position: 100% 50%; }
-      100% { background-position: 0 50%; }
-    }
-    .toast-enter { animation: toastIn 180ms ease-out; }
-    @keyframes toastIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .animate-ping, .animate-pulse, .flow-line, .skeleton, .toast-enter {
-        animation: none !important;
-      }
-    }
-  </style>
 </head>
-<body class="bg-slate-canvas text-text-primary min-h-screen flex flex-col font-body-md text-body-md antialiased selection:bg-primary selection:text-on-primary">
-<!-- ========================================================================= -->
-<!-- TOP APPLICATION HEADER & CONTROL RIBBON (Anchored via Shared Components)  -->
-<!-- ========================================================================= -->
-<header class="w-full min-h-[52px] py-1.5 px-margin flex flex-wrap items-center justify-between gap-y-1 gap-x-4 z-30 sticky top-0 bg-surface-panel shadow-sm border-b border-border-subtle backdrop-blur-md">
-<!-- Brand Anchor & Identity -->
-<div class="flex flex-wrap items-center gap-y-1 gap-x-space-lg min-w-0">
-<div class="flex items-center space-x-space-sm">
-<img src="./logo.png" alt="Muse Mosaic Logo" class="w-8 h-8 rounded-lg shadow-sm shrink-0 object-contain"/>
-<div class="flex flex-col">
-<span class="font-headline-md text-headline-md font-bold text-text-primary tracking-tight leading-none">Muse Mosaic</span>
-<span class="font-caption-micro text-caption-micro text-text-muted leading-tight mt-0.5">Autonomous Data Assembly Studio</span>
-</div>
-</div>
-<div class="h-4 w-[1px] bg-border-subtle hidden sm:block"></div>
-<!-- Active Dataset & Macro Status Pill -->
-<div class="flex flex-wrap items-center gap-y-1 gap-x-space-sm">
-<button id="dataset-pill" type="button" aria-haspopup="dialog" aria-controls="source-modal" title="View the active dataset, upload another source, or edit the expected output" class="group flex items-center space-x-1.5 max-w-[calc(100vw-3.5rem)] min-w-0 pl-2.5 pr-1.5 py-1 rounded-full bg-surface-muted border border-border-strong hover:bg-surface-container-low hover:border-primary/60 text-text-body font-code-sm text-code-sm whitespace-nowrap cursor-pointer transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-<span id="dataset-dot" class="w-2 h-2 shrink-0 rounded-full bg-source-salesforce inline-block"></span>
-<span class="min-w-0 truncate font-medium text-text-primary">Dataset: <span id="dataset-name">Kaggle Customer 360</span><span class="font-normal text-text-muted"> (<span id="dataset-shards">2,554</span> Shards)</span></span>
-<span class="material-symbols-outlined shrink-0 text-[16px] text-text-muted group-hover:text-primary transition-colors duration-150">expand_more</span>
-</button>
-<!-- Policy profile selector: switches which Datalog rules Stage 03/04 run.
-     Only Stage 03+04 re-execute (from cached Stage 02 clusters), so the
-     switch is a lookup, not a rebuild. -->
-<label for="policy-select" class="sr-only">Policy profile</label>
-<select id="policy-select" title="Switch the Datalog policy profile (Stage 03 + 04 re-evaluate only)" class="max-w-[calc(100vw-3.5rem)] min-w-0 pl-2.5 pr-7 py-1 rounded-full bg-surface-muted border border-border-strong hover:border-primary/60 text-text-body font-code-sm text-code-sm whitespace-nowrap cursor-pointer transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 appearance-none bg-no-repeat" style="background-image:url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2214%22 height=%2214%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2364748b%22 stroke-width=%222%22><path d=%22M6 9l6 6 6-6%22/></svg>');background-position:right 8px center;">
-<option value="strict_bcbs239">Strict BCBS 239 (Zero Tolerance)</option>
-<option value="retail_balanced">Enterprise Commercial (Retail Balanced)</option>
-<option value="analytical_mesh">Analytical Mesh (Multi-Valued)</option>
-</select>
-<button id="muse-open" type="button" aria-haspopup="dialog" aria-controls="muse-dialog" title="Where the model helped the last build: grouping and taxonomy" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-code-sm text-code-sm font-semibold whitespace-nowrap cursor-pointer shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><span class="material-symbols-outlined text-[15px] text-secondary" aria-hidden="true">analytics</span><span>Muse Impact</span></button>
-<button id="copilot-open" type="button" aria-haspopup="dialog" aria-controls="copilot-dialog" title="Describe a policy change in English; the engine validates the draft" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-primary hover:bg-primary-container text-on-primary font-code-sm text-code-sm font-semibold whitespace-nowrap cursor-pointer shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><span class="material-symbols-outlined text-[15px]" aria-hidden="true">auto_awesome</span><span>Policy Copilot</span></button>
-<button id="llm-open" type="button" aria-haspopup="dialog" aria-controls="llm-dialog" title="Configure LLM provider: API key, base URL, and model name" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-code-sm text-code-sm font-semibold whitespace-nowrap cursor-pointer shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><span class="material-symbols-outlined text-[15px] text-primary" aria-hidden="true">tune</span><span>LLM Config</span></button>
-<div id="autonomy-pill" class="flex items-center space-x-1.5 max-w-[calc(100vw-3.5rem)] min-w-0 px-2.5 py-1 rounded-full bg-status-verified-surface border border-status-verified-border text-status-verified-deep font-code-sm text-code-sm font-semibold whitespace-nowrap">
-<span id="autonomy-dot" class="w-2 h-2 shrink-0 rounded-full bg-status-verified animate-pulse"></span>
-<span id="autonomy-text" class="min-w-0 truncate">100% Autonomous Fixpoint · 0 Stewards Required</span>
-</div>
-</div>
-</div>
-<!-- Macro Phase Navigation Tabs (From Shared Components: Datalog Derivation Active) -->
-<div class="w-full flex items-center justify-between gap-4">
-<nav class="hidden md:flex items-center space-x-space-xl">
-<!-- Shards are managed, not merely counted: this opens the dataset modal
-     (view / select / upload). It is an action, so it never carries the
-     scroll-spy active state. -->
-<button id="nav-intake" type="button" title="View, select or upload source datasets" aria-haspopup="dialog" aria-controls="source-modal" class="nav-item text-text-muted font-label-lg text-label-lg font-normal hover:text-text-primary pb-1 border-b-2 border-transparent transition-colors duration-150 whitespace-nowrap">
-        1. Ingested Shards (<span id="nav-shards">2,554</span>)
+<body class="bg-slate-canvas text-text-primary min-h-screen font-body-md text-body-md antialiased selection:bg-primary selection:text-on-primary">
+<div class="flex min-h-screen w-full">
+
+  <!-- ======================= LEFT RAIL STUDIO SHELL ======================= -->
+  <aside id="studio-rail" class="hidden sm:flex w-60 shrink-0 flex-col gap-space-lg border-r border-border-subtle bg-surface-panel px-3 py-4 sticky top-0 h-screen" aria-label="Studio">
+    <div class="flex items-center gap-space-sm px-1">
+      <img src="./logo.png" alt="Muse Mosaic Logo" class="w-9 h-9 rounded-lg shadow-sm object-contain shrink-0"/>
+      <div class="flex flex-col min-w-0">
+        <span class="font-headline-md text-headline-md font-bold text-text-primary tracking-tight leading-none">Muse Mosaic</span>
+        <span class="rail-label font-caption-micro text-caption-micro text-text-muted leading-tight mt-1">Neuro-Symbolic Data Trust Studio</span>
+      </div>
+    </div>
+
+    <nav class="flex flex-col gap-1" aria-label="Studio views">
+      <button type="button" data-view="overview" aria-current="page" class="nav-view-btn flex items-center gap-2 px-3 py-2 rounded-lg text-left font-label-lg text-label-lg font-semibold bg-primary text-on-primary hover:bg-primary-container transition-colors">
+        <span aria-hidden="true">◆</span><span class="rail-label">Command Center</span>
       </button>
-<a data-nav-target="pipeline" class="nav-item text-text-muted font-label-lg text-label-lg font-normal hover:text-text-primary pb-1 border-b-2 border-transparent transition-colors duration-150 whitespace-nowrap" href="#pipeline">
-        2. Autonomous Datalog Pipeline
-      </a>
-<a data-nav-target="goldens" class="nav-item text-text-muted font-label-lg text-label-lg font-normal hover:text-text-primary pb-1 border-b-2 border-transparent transition-colors duration-150 whitespace-nowrap" href="#goldens">
-        3. Verified Goldens (<span id="nav-goldens">163</span>)
-      </a>
-</nav>
-</div>
-</header>
-<!-- ========================================================================= -->
-<!-- MAIN LANDSCAPE CANVAS                                                     -->
-<!-- ========================================================================= -->
-<main class="flex-1 px-margin py-space-xl flex flex-col space-y-space-xl max-w-[1560px] mx-auto w-full">
-<!-- 1. EXECUTIVE MACRO AUTOMATION KPIS BANNER (Landscape Panorama) -->
-<section id="intake" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-space-md">
-<!-- Metric 1: Ingested Raw Shards -->
-<div class="bg-surface-panel p-space-lg rounded-xl border border-border-subtle shadow-sm flex flex-col justify-between">
-<div class="flex items-center justify-between text-text-muted mb-space-sm">
-<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Ingested Shards</span>
-<span class="material-symbols-outlined text-[16px] text-source-erp">dataset</span>
-</div>
-<div class="flex items-baseline space-x-2">
-<span id="kpi-shards" class="font-headline-xl text-headline-xl font-bold tracking-tight text-text-primary">2,554</span>
-<span class="font-caption-micro text-caption-micro text-text-muted">raw inputs</span>
-</div>
-<div id="kpi-shards-sources" class="mt-space-sm pt-space-xs border-t border-border-subtle flex items-center space-x-1 text-text-muted font-caption-micro text-caption-micro overflow-hidden">
-<span class="w-1.5 h-1.5 rounded-full bg-source-sap"></span>
-<span>SAP</span>
-<span class="w-1.5 h-1.5 rounded-full bg-source-salesforce ml-1"></span>
-<span>CRM</span>
-<span class="w-1.5 h-1.5 rounded-full bg-source-ciam ml-1"></span>
-<span>Auth0</span>
-</div>
-</div>
-<!-- Metric 2: Disjoint Graph Clusters -->
-<div class="bg-surface-panel p-space-lg rounded-xl border border-border-subtle shadow-sm flex flex-col justify-between">
-<div class="flex items-center justify-between text-text-muted mb-space-sm">
-<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Disjoint Clusters</span>
-<span class="material-symbols-outlined text-[16px] text-secondary">bubble_chart</span>
-</div>
-<div class="flex items-baseline space-x-2">
-<span id="kpi-clusters" class="font-headline-xl text-headline-xl font-bold tracking-tight text-text-primary">170</span>
-<span class="font-caption-micro text-caption-micro text-text-muted">entities</span>
-</div>
-<div class="mt-space-sm pt-space-xs border-t border-border-subtle flex items-center justify-between text-text-muted font-caption-micro text-caption-micro">
-<span>Splink Fellegi-Sunter</span>
-<span class="font-code-sm text-code-sm text-status-verified-deep font-medium">Auto-Partitioned</span>
-</div>
-</div>
-<!-- Metric 3: Autonomously Published Goldens -->
-<div class="bg-surface-panel p-space-lg rounded-xl border border-status-verified-border bg-gradient-to-b from-white to-status-verified-surface/30 shadow-sm flex flex-col justify-between relative overflow-hidden">
-<div class="flex items-center justify-between text-status-verified-deep mb-space-sm">
-<span class="font-label-md text-label-md uppercase tracking-wider font-bold">Certified Goldens</span>
-<span class="material-symbols-outlined text-[18px] text-status-verified-deep" style="font-variation-settings: 'FILL' 1;">verified</span>
-</div>
-<div class="flex items-baseline space-x-2">
-<span id="kpi-goldens" class="font-headline-xl text-headline-xl font-extrabold tracking-tight text-status-verified-deep">163</span>
-<span id="kpi-goldens-sub" class="font-caption-micro text-caption-micro text-status-verified-deep font-semibold">95.9% Zero-Touch</span>
-</div>
-<div class="mt-space-sm pt-space-xs border-t border-status-verified-border/40 flex items-center justify-between text-status-verified-deep font-caption-micro text-caption-micro">
-<span>Datalog Fixpoint Certified</span>
-<span class="font-semibold">Published</span>
-</div>
-</div>
-<!-- Metric 4: Self-Quarantined Conflicts -->
-<div class="bg-surface-panel p-space-lg rounded-xl border border-border-subtle shadow-sm flex flex-col justify-between">
-<div class="flex items-center justify-between text-text-muted mb-space-sm">
-<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Policy Auto-Quarantine</span>
-<span class="material-symbols-outlined text-[16px] text-status-warning-deep">gavel</span>
-</div>
-<div class="flex items-baseline space-x-2">
-<span id="kpi-quarantine" class="font-headline-xl text-headline-xl font-bold tracking-tight text-status-warning-deep">7</span>
-<span id="kpi-quarantine-sub" class="font-caption-micro text-caption-micro text-text-muted">disputed (4.1%)</span>
-</div>
-<div class="mt-space-sm pt-space-xs border-t border-border-subtle flex items-center justify-between text-text-muted font-caption-micro text-caption-micro">
-<span class="text-status-warning-deep font-medium">Auto-Frozen Safety Guard</span>
-<span id="kpi-quarantine-foot" class="font-code-sm text-code-sm">0 review needed</span>
-</div>
-</div>
-<!-- Metric 5: Fixpoint Convergence Time -->
-<div class="bg-surface-panel p-space-lg rounded-xl border border-border-subtle shadow-sm flex flex-col justify-between">
-<div class="flex items-center justify-between text-text-muted mb-space-sm">
-<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Fixpoint Convergence</span>
-<span class="material-symbols-outlined text-[16px] text-primary">speed</span>
-</div>
-<div class="flex items-baseline space-x-2">
-<span id="kpi-fixpoint" class="font-headline-xl text-headline-xl font-bold tracking-tight text-text-primary">14.2</span>
-<span id="kpi-fixpoint-unit" class="font-code-sm text-code-sm text-text-muted">ms</span>
-</div>
-<div class="mt-space-sm pt-space-xs border-t border-border-subtle flex items-center justify-between text-text-muted font-caption-micro text-caption-micro">
-<span>Monotonic Engine</span>
-<span id="kpi-fixpoint-mode" class="font-code-sm text-code-sm text-text-primary font-medium">O(V+E) Linear</span>
-</div>
-</div>
-<!-- Metric 6: Human Stewards Overhead -->
-<div class="bg-surface-panel p-space-lg rounded-xl border border-border-subtle bg-slate-50/50 shadow-sm flex flex-col justify-between">
-<div class="flex items-center justify-between text-text-muted mb-space-sm">
-<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Human Stewards Required</span>
-<span class="material-symbols-outlined text-[16px] text-status-verified-deep">verified_user</span>
-</div>
-<div class="flex items-baseline space-x-2">
-<span id="kpi-stewards" class="font-headline-xl text-headline-xl font-extrabold tracking-tight text-text-primary">0</span>
-<span id="kpi-stewards-sub" class="font-label-md text-label-md text-status-verified-deep font-bold">100% Autonomous</span>
-</div>
-<div class="mt-space-sm pt-space-xs border-t border-border-subtle flex items-center justify-between text-text-muted font-caption-micro text-caption-micro">
-<span>Manual tickets</span>
-<span id="kpi-stewards-foot" class="font-code-sm text-code-sm text-status-verified-deep font-bold">0.00 hours</span>
-</div>
-</div>
-</section>
-<!-- 2. LANDSCAPE CENTERPIECE: HIGH-THROUGHPUT AUTONOMOUS PIPELINE LANDSCAPE MAP -->
-<section id="pipeline" class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-xl flex flex-col space-y-space-lg">
-<div class="flex flex-wrap items-center justify-between gap-y-2 pb-space-sm border-b border-border-subtle">
-<div class="flex items-center space-x-space-md">
-<span class="w-3 h-3 rounded-full bg-status-verified animate-ping"></span>
-<h2 class="font-headline-lg text-headline-lg font-bold text-text-primary tracking-tight">
-            High-Throughput Autonomous Pipeline Landscape Map
-          </h2>
-<span class="px-2 py-0.5 rounded bg-surface-container font-code-sm text-code-sm text-primary font-semibold">
-            Panoramic Execution Trace
-          </span>
-</div>
-<div class="flex flex-wrap items-center gap-x-space-lg gap-y-1 font-caption-micro text-caption-micro text-text-muted">
-<div class="flex items-center space-x-1.5">
-<span class="w-3 h-0.5 bg-status-verified inline-block"></span>
-<span>Deterministic Fact Propagation</span>
-</div>
-<div class="flex items-center space-x-1.5">
-<span class="w-3 h-0.5 border-t border-dashed border-status-warning inline-block"></span>
-<span>Probabilistic Candidate Link</span>
-</div>
-<div class="flex items-center space-x-1.5">
-<span class="w-2 h-2 rounded-full bg-status-verified inline-block"></span>
-<span>Zero-Touch Certification</span>
-</div>
-</div>
-</div>
-<!-- 5-STAGE PANORAMIC PIPELINE GRID -->
-<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-space-md relative">
-<!-- Stage 1: Autonomous Shard Intake & Normalization -->
-<div id="stage-01" class="flex flex-col bg-surface-muted rounded-lg border border-border-subtle p-space-md relative group hover:border-border-strong transition-all duration-300">
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-text-muted uppercase">Stage 01</span>
-<span id="stage1-badge" class="px-1.5 py-0.5 rounded bg-surface-panel border border-border-subtle font-code-sm text-code-sm font-semibold text-text-body">2,554 Shards</span>
-</div>
-<h3 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">Autonomous Intake &amp; Normalization</h3>
-<p class="font-body-sm text-body-sm text-text-muted mb-space-md">
-            <span id="stage1-agent" class="font-semibold text-text-body" title="Which model drives the proposer agents">Scout Agent</span>
-            RFC 5322 email lowercase &amp; E.164 phone parsing at wire-speed streaming.
-          </p>
-<div id="stage1-sources" class="space-y-space-xs mt-auto">
-<div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between">
-<span class="flex items-center space-x-1.5">
-<span class="w-2 h-2 rounded-full bg-source-sap"></span>
-<span>SAP ERP (720)</span>
-</span>
-<span class="text-status-verified-deep font-bold">100% Ingested</span>
-</div>
-<div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between">
-<span class="flex items-center space-x-1.5">
-<span class="w-2 h-2 rounded-full bg-source-salesforce"></span>
-<span>Salesforce (1,142)</span>
-</span>
-<span class="text-status-verified-deep font-bold">100% Ingested</span>
-</div>
-<div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between">
-<span class="flex items-center space-x-1.5">
-<span class="w-2 h-2 rounded-full bg-source-ciam"></span>
-<span>CIAM Auth0 (692)</span>
-</span>
-<span class="text-status-verified-deep font-bold">100% Ingested</span>
-</div>
-</div>
-<div class="mt-space-md pt-space-xs border-t border-border-subtle flex items-center justify-between text-caption-micro text-text-muted">
-<span>Latency</span>
-<span id="stage1-latency" class="font-code-sm text-code-sm font-semibold text-text-primary">1.8ms ingest</span>
-</div>
-</div>
-<!-- Stage 2: Probabilistic Graph Linkage & Clustering -->
-<div id="stage-02" class="flex flex-col bg-surface-muted rounded-lg border border-border-subtle p-space-md relative group hover:border-border-strong transition-all duration-300">
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-text-muted uppercase">Stage 02</span>
-<span id="stage2-badge" class="px-1.5 py-0.5 rounded bg-surface-panel border border-border-subtle font-code-sm text-code-sm font-semibold text-secondary">170 Clusters</span>
-</div>
-<h3 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">Graph Linkage &amp; Clustering</h3>
-<p class="font-body-sm text-body-sm text-text-muted mb-space-md">
-            Splink DuckDB Fellegi-Sunter connected components partition isolated identity subgraphs.
-          </p>
-<div class="space-y-space-xs mt-auto">
-<div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex flex-col space-y-1">
-<div class="flex items-center justify-between">
-<span class="text-text-muted">Blocking Rules</span>
-<span class="text-text-primary font-bold">Email + Phone Hash</span>
-</div>
-<div class="w-full bg-border-subtle h-1.5 rounded-full overflow-hidden">
-<div class="bg-secondary h-full" style="width: 100%"></div>
-</div>
-</div>
-<div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between">
-<span>Jaro-Winkler Weight</span>
-<span class="text-secondary font-bold">&gt; 0.94 Threshold</span>
-</div>
-<div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between">
-<span>Graph Partitions</span>
-<span id="stage2-partitions" class="text-text-primary font-bold">170 Subgraphs</span>
-</div>
-</div>
-<div class="mt-space-md pt-space-xs border-t border-border-subtle flex items-center justify-between text-caption-micro text-text-muted">
-<span>Latency</span>
-<span id="stage2-latency" class="font-code-sm text-code-sm font-semibold text-text-primary">3.4ms solve</span>
-</div>
-</div>
-<!-- Stage 3: Manglekit Datalog Rule Execution -->
-<div id="stage-03" class="flex flex-col bg-surface-muted rounded-lg border border-border-subtle p-space-md relative group hover:border-border-strong transition-all duration-300">
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-text-muted uppercase">Stage 03</span>
-<span class="px-1.5 py-0.5 rounded bg-surface-panel border border-border-subtle font-code-sm text-code-sm font-semibold text-primary">Horn Clauses</span>
-</div>
-<h3 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">Manglekit Datalog Execution</h3>
-<p class="font-body-sm text-body-sm text-text-muted mb-space-md">
-            Formal logic gates enforce authority hierarchies, transitive closure, and dispute guards.
-          </p>
-<!-- Rules are rendered from the ACTIVE profile's metadata by studio.js, so
-     switching profile changes what this card shows rather than leaving the
-     mockup's hardcoded R1/L1/R2 in place. The static rows below are the
-     fallback shown before the first policy load. -->
-<div id="stage3-rules" class="space-y-space-xs mt-2 flex-1 justify-start overflow-y-auto max-h-[320px] pt-1 pr-0.5">
-<div class="p-1.5 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between gap-2">
-<span class="text-text-body leading-tight">Rule R1: SAP Authority</span>
-<span class="text-status-verified-deep font-bold whitespace-nowrap">Subsumes CRM</span>
-</div>
-<div class="p-1.5 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between gap-2">
-<span class="text-text-body leading-tight">Rule L1: Transitive Path</span>
-<span class="text-status-verified-deep font-bold whitespace-nowrap">F1 → F5 Proved</span>
-</div>
-<div class="p-1.5 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between gap-2">
-<span class="text-status-warning-deep font-medium leading-tight">Rule R2: Dispute Guard</span>
-<span id="stage3-r2" class="text-status-warning-deep font-bold whitespace-nowrap">7 Auto-Frozen</span>
-</div>
-</div>
-<div id="stage3-compile" class="mt-space-sm px-1.5 py-1 rounded bg-surface-panel border border-border-subtle font-code-sm text-code-sm text-text-muted">Compiled: —</div>
-<!-- Active profile's Horn clauses, shown in monospace on demand. -->
-<details id="stage3-clauses-details" class="mt-space-sm">
-<summary class="cursor-pointer font-caption-micro text-caption-micro text-text-muted uppercase select-none">Horn clauses of active profile</summary>
-<pre id="stage3-clauses" class="mt-1 p-2 max-h-48 overflow-auto rounded bg-surface-panel border border-border-subtle font-code-sm text-code-sm text-text-body whitespace-pre-wrap break-words"></pre>
-</details>
-<div class="mt-space-md pt-space-xs border-t border-border-subtle flex items-center justify-between text-caption-micro text-text-muted">
-<span>Latency</span>
-<span id="stage3-latency" class="font-code-sm text-code-sm font-semibold text-text-primary">4.1ms proving</span>
-</div>
-</div>
-<!-- Stage 4: Continuous Autonomous Fixpoint Engine -->
-<div id="stage-04" class="flex flex-col bg-surface-muted rounded-lg border border-border-subtle p-space-md relative group hover:border-border-strong transition-all duration-300">
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-text-muted uppercase">Stage 04</span>
-<span class="px-1.5 py-0.5 rounded bg-status-verified-surface border border-status-verified-border font-code-sm text-code-sm font-semibold text-status-verified-deep">Fixpoint Verified</span>
-</div>
-<h3 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">Continuous Fixpoint Engine</h3>
-<p class="font-body-sm text-body-sm text-text-muted mb-space-md">
-            Mathematical proof generation with strict monotonic convergence. Zero heuristic guessing.
-          </p>
-<div class="space-y-space-xs mt-auto">
-<div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between">
-<span>Proof Tree Depth</span>
-<span class="text-text-primary font-bold">5 Monotonic Hops</span>
-</div>
-<div class="p-2 rounded bg-surface-panel border border-border-subtle text-caption-micro font-code-sm flex items-center justify-between">
-<span>Hardware Enclave</span>
-<span class="text-status-verified-deep font-bold">SHA-256 Merkle</span>
-</div>
-<div class="p-2 rounded bg-surface-panel border border-status-verified-border bg-status-verified-surface/40 text-caption-micro font-code-sm flex items-center justify-between">
-<span class="text-status-verified-deep font-bold">Human Touch Needed</span>
-<span id="stage4-human" class="text-status-verified-deep font-extrabold">0.0% (Zero)</span>
-</div>
-</div>
-<div class="mt-space-md pt-space-xs border-t border-border-subtle flex items-center justify-between text-caption-micro text-text-muted">
-<span>Latency</span>
-<span id="stage4-latency" class="font-code-sm text-code-sm font-semibold text-text-primary">4.9ms seal</span>
-</div>
-</div>
-<!-- Stage 5: Downstream Agent Safe Hand-off -->
-<div id="stage-05" class="flex flex-col bg-surface-panel rounded-lg border-2 border-status-verified-border p-space-md relative group shadow-sm transition-all duration-300">
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-status-verified-deep uppercase">Stage 05</span>
-<span id="stage5-badge" class="px-1.5 py-0.5 rounded bg-status-verified text-on-primary font-code-sm text-code-sm font-bold">163 Goldens</span>
-</div>
-<h3 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">Autonomous Agent Dispatch</h3>
-<p class="font-body-sm text-body-sm text-text-muted mb-space-md">
-            Instant downstream delivery to OTP Gateway, Fraud ML models, or BCBS 239 reports.
-          </p>
-<div id="stage5-rows" class="space-y-space-xs mt-auto">
-<div class="p-2 rounded bg-status-verified-surface border border-status-verified-border text-caption-micro font-code-sm flex items-center justify-between">
-<span class="text-status-verified-deep font-medium">OTP Authentication Hub</span>
-<span class="text-status-verified-deep font-bold">Direct Push</span>
-</div>
-<div class="p-2 rounded bg-status-verified-surface border border-status-verified-border text-caption-micro font-code-sm flex items-center justify-between">
-<span class="text-status-verified-deep font-medium">Fraud Detection Pipeline</span>
-<span class="text-status-verified-deep font-bold">Stream Active</span>
-</div>
-<div class="p-2 rounded bg-status-warning-surface border border-status-warning-border text-caption-micro font-code-sm flex items-center justify-between">
-<span class="text-status-warning-deep font-medium">Dispute Guard (7)</span>
-<span class="text-status-warning-deep font-bold">STOP_SIGNAL</span>
-</div>
-</div>
-<div class="mt-space-md pt-space-xs border-t border-border-subtle flex items-center justify-between text-caption-micro text-text-muted">
-<span>Total End-to-End</span>
-<span id="stage5-total" class="font-code-sm text-code-sm font-bold text-status-verified-deep">14.2ms Total</span>
-</div>
-</div>
-</div>
-<!-- Live Stream Diagnostics Bar -->
-<div class="p-space-md rounded-lg bg-slate-canvas border border-border-subtle flex flex-wrap items-center justify-between gap-y-2 text-caption-micro font-code-sm">
-<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-<span id="diag-stream" class="flex items-center space-x-1.5 text-status-verified-deep font-semibold">
-<span class="w-2 h-2 rounded-full bg-status-verified animate-ping"></span>
-<span>CONTINUOUS FIXPOINT STREAM: HEALTHY</span>
-</span>
-<span class="text-border-strong">|</span>
-<span class="text-text-muted">DERIVATION RUN ID:</span>
-<span id="diag-run" class="text-text-primary font-medium">run-fixpoint-kaggle-2025-02-mvp</span>
-<span class="text-border-strong">|</span>
-<span class="text-text-muted">MEMORY FOOTPRINT:</span>
-<span id="diag-memory" class="text-text-primary font-medium">42.8 MB</span>
-<span id="diag-policy" class="hidden px-2 py-0.5 rounded bg-secondary-fixed border border-secondary-fixed-dim text-on-secondary-fixed-variant font-bold" title=""></span>
-<span id="diag-mode" class="px-2 py-0.5 rounded bg-surface-panel border border-border-subtle text-text-muted font-bold hidden">LIVE</span>
-<span id="diag-source" class="hidden max-sm:hidden max-w-[16rem] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap px-2 py-0.5 rounded bg-status-warning-surface border border-status-warning-border text-status-warning-deep font-bold" title=""></span>
-<span id="diag-expected" class="hidden max-sm:hidden max-w-[16rem] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap px-2 py-0.5 rounded bg-secondary-fixed border border-secondary-fixed-dim text-on-secondary-fixed-variant font-bold" title=""></span>
-</div>
-<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-text-muted">
-<span>Deterministic Guarantees:</span>
-<span class="px-2 py-0.5 rounded bg-surface-panel border border-border-subtle text-text-primary font-bold">Strict Monotonicity</span>
-<span class="px-2 py-0.5 rounded bg-surface-panel border border-border-subtle text-text-primary font-bold">Stratified Negation</span>
-<span class="px-2 py-0.5 rounded bg-surface-panel border border-border-subtle text-text-primary font-bold">Zero-Heuristic</span>
-</div>
-</div>
-</section>
-<!-- 3. MACRO OPERATIONAL INVARIANTS & POLICY ENFORCEMENT GRID -->
-<section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-md">
-<!-- Invariant 1 -->
-<div class="bg-surface-panel rounded-xl border border-border-subtle p-space-lg shadow-sm flex flex-col justify-between hover:border-border-strong transition-all duration-150">
-<div>
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-primary uppercase">Invariant 01</span>
-<span class="material-symbols-outlined text-[18px] text-primary">security</span>
-</div>
-<h4 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">
-            Authority Beats Recency
-          </h4>
-<p class="font-body-sm text-body-sm text-text-muted mb-space-md">
-            Verified SAP ERP master automatically subsumes recent unverified CRM claims without human triage.
-          </p>
-</div>
-<div class="p-space-sm rounded bg-surface-muted border border-border-subtle font-code-sm text-code-sm text-text-body space-y-1">
-<div class="text-caption-micro text-text-muted font-mono">Datalog Horn Clause:</div>
-<div id="inv1-clause" class="text-primary font-mono text-[11px] leading-tight break-all">
-            golden(ID, Att, Val) :- sap(ID, Att, Val), verified(Val).
+      <button type="button" data-view="simulator" class="nav-view-btn flex items-center gap-2 px-3 py-2 rounded-lg text-left font-label-lg text-label-lg font-normal text-text-body hover:bg-surface-muted transition-colors">
+        <span aria-hidden="true">▶</span><span class="rail-label">Live Event Lab</span>
+      </button>
+      <button type="button" data-view="explorer" class="nav-view-btn flex items-center gap-2 px-3 py-2 rounded-lg text-left font-label-lg text-label-lg font-normal text-text-body hover:bg-surface-muted transition-colors">
+        <span aria-hidden="true">◎</span><span class="rail-label">Entity Explorer</span>
+      </button>
+      <button type="button" data-view="steward" class="nav-view-btn flex items-center gap-2 px-3 py-2 rounded-lg text-left font-label-lg text-label-lg font-normal text-text-body hover:bg-surface-muted transition-colors">
+        <span aria-hidden="true">⚖</span><span class="rail-label">Steward Workbench</span>
+        <span id="steward-nav-badge" class="rail-label ml-auto px-1.5 py-0.5 rounded-full bg-status-warning-surface border border-status-warning-border text-status-warning-deep font-code-sm text-code-sm font-bold tabular-nums">—</span>
+      </button>
+      <button type="button" data-view="policy-models" class="nav-view-btn flex items-center gap-2 px-3 py-2 rounded-lg text-left font-label-lg text-label-lg font-normal text-text-body hover:bg-surface-muted transition-colors">
+        <span aria-hidden="true">⚙</span><span class="rail-label">Policy &amp; Models</span>
+      </button>
+    </nav>
+
+    <div class="mt-auto flex flex-col gap-2">
+      <p class="rail-label font-caption-micro text-caption-micro text-text-muted leading-relaxed">
+        Muse proposes · Manglekit Datalog derives · the publisher writes only derived values.
+        Shortcuts: <span class="font-code-sm">Cmd/Ctrl+K</span> palette, <span class="font-code-sm">J/K/A/R/E</span> steward triage.
+      </p>
+      <div class="rail-label rounded-lg border border-status-verified-border bg-status-verified-surface px-3 py-2">
+        <p class="font-code-sm text-code-sm font-semibold text-status-verified-deep">Fail-closed by design</p>
+        <p class="font-caption-micro text-caption-micro text-text-body mt-0.5">No trusted value beats a guessed value.</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ======================= MAIN COLUMN ======================= -->
+  <div class="flex min-w-0 flex-1 flex-col">
+    <header class="w-full py-2 px-margin flex flex-wrap items-center gap-x-space-md gap-y-2 z-30 sticky top-0 bg-surface-panel/95 shadow-sm border-b border-border-subtle backdrop-blur-md">
+      <button id="sidebar-toggle" type="button" title="Collapse / expand the left rail" aria-label="Toggle sidebar" class="px-2.5 py-1.5 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-code-sm text-code-sm font-semibold">☰</button>
+      <button id="dataset-pill" type="button" title="Open the Live Event Lab to inspect or send events" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-muted border border-border-strong hover:border-primary/60 text-text-body font-code-sm text-code-sm whitespace-nowrap">
+        <span class="font-medium text-text-primary">Dataset:</span>
+        <span id="dataset-name" class="font-medium text-text-primary">—</span>
+        <span class="text-text-muted">(<span id="dataset-shards" class="tabular-nums">—</span> shards)</span>
+      </button>
+      <label for="policy-select" class="sr-only">Policy profile</label>
+      <select id="policy-select" title="Switch the Datalog policy profile (Stage 03 + 04 re-evaluate only)" class="pl-2.5 pr-7 py-1 rounded-full bg-surface-muted border border-border-strong hover:border-primary/60 text-text-body font-code-sm text-code-sm appearance-none">
+        <option value="strict_bcbs239">Strict BCBS 239 (Zero Tolerance)</option>
+        <option value="retail_balanced">Enterprise Commercial (Retail Balanced)</option>
+        <option value="analytical_mesh">Analytical Mesh (Multi-Valued)</option>
+      </select>
+      <button id="model-router-pill" type="button" title="Open the Model Router (LLM_MODEL vs PROPOSER_LLM_MODEL)" class="px-2.5 py-1 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-code-sm text-code-sm font-semibold whitespace-nowrap">
+        <span id="model-router-pill-text">Model router: —</span>
+      </button>
+      <button id="copilot-open" type="button" title="Describe a policy change in English; the engine validates the draft" class="px-3.5 py-1 rounded-full bg-primary hover:bg-primary-container text-on-primary font-code-sm text-code-sm font-semibold">Policy Copilot</button>
+      <button id="cmdk-open" type="button" title="Open the command palette (Cmd/Ctrl+K)" class="ml-auto px-2.5 py-1 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-muted font-code-sm text-code-sm">⌘K</button>
+      <button id="theme-toggle" type="button" title="Toggle light / dark theme" aria-label="Toggle theme" class="px-2.5 py-1.5 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-code-sm text-code-sm font-semibold">◐</button>
+    </header>
+
+    <main class="flex-1 px-margin py-space-xl w-full max-w-[1560px] mx-auto">
+
+      <!-- ============ VIEW: COMMAND CENTER ============ -->
+      <section id="view-overview" data-view-section="overview" aria-label="Command Center">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-space-lg">
+          <div>
+            <h1 class="font-headline-lg text-headline-lg font-bold text-text-primary">Command Center</h1>
+            <p class="font-body-sm text-body-sm text-text-muted">Live ledger state, the derivation pipeline, and the downstream dispatch deck.</p>
           </div>
-<div id="inv1-proof" class="text-status-verified-deep font-caption-micro font-semibold pt-1">
-            ✓ 2,108 claims automatically resolved
+          <div class="flex items-center gap-2 font-code-sm text-code-sm">
+            <span id="diag-mode" class="px-2 py-0.5 rounded bg-surface-muted border border-border-subtle text-text-muted font-bold">LOADING</span>
+            <span class="text-text-muted">run</span><span id="diag-run" class="text-text-primary font-semibold">—</span>
           </div>
-</div>
-</div>
-<!-- Invariant 2 -->
-<div class="bg-surface-panel rounded-xl border border-border-subtle p-space-lg shadow-sm flex flex-col justify-between hover:border-border-strong transition-all duration-150">
-<div>
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-status-warning-deep uppercase">Invariant 02</span>
-<span class="material-symbols-outlined text-[18px] text-status-warning-deep">crisis_alert</span>
-</div>
-<h4 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">
-            Circuit Breaker Auto-Quarantine
-          </h4>
-<p class="font-body-sm text-body-sm text-text-muted mb-space-md">
-            Unverified tickets proposing critical PII mutations are quarantined instantaneously under the active profile's escalation rules (R2, C1, C2).
-          </p>
-</div>
-<div class="p-space-sm rounded bg-status-warning-surface border border-status-warning-border font-code-sm text-code-sm text-text-body space-y-1">
-<div id="inv2-label" class="text-caption-micro text-status-warning-deep font-mono">Safety Enforcement:</div>
-<div id="inv2-clause" class="text-status-warning-deep font-mono text-[11px] leading-tight break-all">
-            quarantine(ID) :- claim(ID, PII, V1), claim(ID, PII, V2), V1 != V2, ¬auth(V1).
-          </div>
-<div id="inv2-proof" class="text-status-warning-deep font-caption-micro font-semibold pt-1">
-            ✓ 7 conflicts safely isolated (0 leaks)
-          </div>
-</div>
-</div>
-<!-- Invariant 3 -->
-<div class="bg-surface-panel rounded-xl border border-border-subtle p-space-lg shadow-sm flex flex-col justify-between hover:border-border-strong transition-all duration-150">
-<div>
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-secondary uppercase">Invariant 03</span>
-<span class="material-symbols-outlined text-[18px] text-secondary">alt_route</span>
-</div>
-<h4 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">
-            Transitive Multi-Hop Proof
-          </h4>
-<p class="font-body-sm text-body-sm text-text-muted mb-space-md">
-            Chains F1 → F2 → F3 → F4 → F5 verified mathematically without requiring steward manual stitching.
-          </p>
-</div>
-<div class="p-space-sm rounded bg-surface-muted border border-border-subtle font-code-sm text-code-sm text-text-body space-y-1">
-<div class="text-caption-micro text-text-muted font-mono">Stratified Derivation:</div>
-<div id="inv3-clause" class="text-secondary font-mono text-[11px] leading-tight break-all">
-            path(X, Z) :- path(X, Y), step(Y, Z), valid_lineage(X, Z).
-          </div>
-<div id="inv3-proof" class="text-status-verified-deep font-caption-micro font-semibold pt-1">
-            ✓ 170 entities proved to fixpoint
-          </div>
-</div>
-</div>
-<!-- Invariant 4 -->
-<div class="bg-surface-panel rounded-xl border border-border-subtle p-space-lg shadow-sm flex flex-col justify-between hover:border-border-strong transition-all duration-150">
-<div>
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-caption-micro text-caption-micro font-bold text-status-verified-deep uppercase">Invariant 04</span>
-<span class="material-symbols-outlined text-[18px] text-status-verified-deep">verified</span>
-</div>
-<h4 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">
-            Cryptographic Immutability
-          </h4>
-<p class="font-body-sm text-body-sm text-text-muted mb-space-md">
-            Every published golden entity is sealed in hardware TEE enclave with SHA-256 Merkle root verification.
-          </p>
-</div>
-<div class="p-space-sm rounded bg-status-verified-surface border border-status-verified-border font-code-sm text-code-sm text-text-body space-y-1">
-<div class="text-caption-micro text-status-verified-deep font-mono">Hardware Attestation:</div>
-<div id="inv4-root" class="text-status-verified-deep font-mono text-[11px] leading-tight truncate">
-            Root: e3b0c44298fc1c149afbf4c8996fb92427ae...
-          </div>
-<div id="inv4-proof" class="text-status-verified-deep font-caption-micro font-semibold pt-1">
-            ✓ 100% BCBS 239 compliant export
-          </div>
-</div>
-</div>
-</section>
-<!-- 4. ONE-CLICK DOWNSTREAM EXPORT & AGENT DISPATCH DECK -->
-<section id="goldens" class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-xl flex flex-col space-y-space-lg">
-<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-space-sm border-b border-border-subtle">
-<div>
-<h3 class="font-headline-lg text-headline-lg font-bold text-text-primary">
-            Autonomous Downstream Export &amp; Agent Dispatch Deck
-          </h3>
-<p class="font-body-md text-body-md text-text-muted mt-0.5">
-            Published goldens and quarantined stop-signals broadcast straight into production services.
-          </p>
-</div>
-<div class="flex items-center space-x-2">
-<span id="dispatch-live-dot" class="w-2.5 h-2.5 rounded-full bg-status-verified animate-pulse"></span>
-<span id="dispatch-live-label" class="font-code-sm text-code-sm text-status-verified-deep font-bold uppercase tracking-wider">
-            Realtime Socket: Dispatched
-          </span>
-</div>
-</div>
-<!-- Live Dispatch Targets Grid -->
-<div class="grid grid-cols-1 md:grid-cols-3 gap-space-lg">
-<!-- Target 1: OTP Auth Gateway -->
-<div class="p-space-md rounded-lg bg-surface-muted border border-border-subtle flex flex-col justify-between space-y-space-md">
-<div class="flex items-start justify-between">
-<div class="flex items-center space-x-space-sm">
-<div class="w-8 h-8 rounded bg-status-verified-surface text-status-verified-deep flex items-center justify-center border border-status-verified-border">
-<span class="material-symbols-outlined text-[18px]">sms</span>
-</div>
-<div>
-<div class="font-headline-sm text-headline-sm font-bold text-text-primary">OTP Delivery Service</div>
-<div class="font-caption-micro text-caption-micro text-text-muted">Consumer Mobile Channels</div>
-</div>
-</div>
-<span id="dispatch-otp-badge" class="px-2 py-0.5 rounded bg-status-verified text-on-primary font-code-sm text-code-sm font-bold">163 Ready</span>
-</div>
-<div class="font-code-sm text-code-sm text-text-body space-y-1">
-<div class="flex justify-between text-caption-micro text-text-muted">
-<span>Verified Destination:</span>
-<span id="dispatch-otp-verified" class="text-text-primary font-bold">Primary E.164 Mobile</span>
-</div>
-<div class="flex justify-between text-caption-micro text-text-muted">
-<span>Quarantine Action:</span>
-<span id="dispatch-otp-action" class="text-status-warning-deep font-bold">Bypass 7 Disputed</span>
-</div>
-<div class="flex justify-between text-caption-micro text-text-muted">
-<span>Active Policy:</span>
-<span id="dispatch-otp-policy" class="text-text-primary font-bold truncate" title="">—</span>
-</div>
-</div>
-<div id="dispatch-otp-detail" class="hidden p-2 rounded bg-surface-panel border border-border-subtle font-code-sm text-code-sm text-text-body whitespace-pre-wrap break-words"></div>
-<button id="btn-otp-specs" class="w-full py-1.5 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-            View Live Stream Specs
-          </button>
-</div>
-<!-- Target 2: BCBS 239 Risk Compliance Hub -->
-<div class="p-space-md rounded-lg bg-surface-muted border border-border-subtle flex flex-col justify-between space-y-space-md">
-<div class="flex items-start justify-between">
-<div class="flex items-center space-x-space-sm">
-<div class="w-8 h-8 rounded bg-surface-panel text-primary flex items-center justify-center border border-border-subtle">
-<span class="material-symbols-outlined text-[18px]">account_balance</span>
-</div>
-<div>
-<div class="font-headline-sm text-headline-sm font-bold text-text-primary">BCBS 239 Reporting</div>
-<div class="font-caption-micro text-caption-micro text-text-muted">Deterministic Risk Dossier</div>
-</div>
-</div>
-<span id="dispatch-bcbs-badge" class="px-2 py-0.5 rounded bg-primary text-on-primary font-code-sm text-code-sm font-bold">Certified</span>
-</div>
-<div class="font-code-sm text-code-sm text-text-body space-y-1">
-<div class="flex justify-between text-caption-micro text-text-muted">
-<span>Lineage Verification:</span>
-<span id="dispatch-bcbs-lineage" class="text-status-verified-deep font-bold">100% Monotonic Proof</span>
-</div>
-<div class="flex justify-between text-caption-micro text-text-muted">
-<span>Dispute Audit:</span>
-<span id="dispatch-bcbs-audit" class="text-text-primary font-bold">7 Auto-Documented</span>
-</div>
-</div>
-<button id="btn-bcbs-export" title="Downloads the audit manifest: health, dataset summary, steward queue, recent jobs" class="w-full py-1.5 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-            Export BCBS Dossier (Audit Manifest)
-          </button>
-</div>
-<!-- Target 3: Downstream Machine Learning / Graph DB -->
-<div class="p-space-md rounded-lg bg-surface-muted border border-border-subtle flex flex-col justify-between space-y-space-md">
-<div class="flex items-start justify-between">
-<div class="flex items-center space-x-space-sm">
-<div class="w-8 h-8 rounded bg-surface-panel text-secondary flex items-center justify-center border border-border-subtle">
-<span class="material-symbols-outlined text-[18px]">schema</span>
-</div>
-<div>
-<div class="font-headline-sm text-headline-sm font-bold text-text-primary">Graph DB &amp; Feature Store</div>
-<div class="font-caption-micro text-caption-micro text-text-muted">Customer 360 Feature Store</div>
-</div>
-</div>
-<span id="dispatch-graph-badge" class="px-2 py-0.5 rounded bg-secondary text-on-secondary font-code-sm text-code-sm font-bold">Syncing</span>
-</div>
-<div class="font-code-sm text-code-sm text-text-body space-y-1">
-<div class="flex justify-between text-caption-micro text-text-muted">
-<span>Entities Exported:</span>
-<span id="dispatch-graph-count" class="text-text-primary font-bold">163 Goldens (.jsonld)</span>
-</div>
-<div class="flex justify-between text-caption-micro text-text-muted">
-<span>Zero-Touch Proofs:</span>
-<span id="dispatch-graph-proofs" class="text-status-verified-deep font-bold">Full Derivation Attached</span>
-</div>
-</div>
-<button id="btn-graph-push" class="w-full py-1.5 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-            Export Goldens (.jsonld)
-          </button>
-</div>
-</div>
-<!-- Quick Executive Summary Footer Note -->
-<div class="pt-space-md border-t border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between text-caption-micro text-text-muted">
-<div>
-          Muse Mosaic Autonomous Execution Engine · Release Candidate MVP · Kaggle 360 Benchmark Pass
         </div>
-<div class="font-medium text-text-body mt-1 sm:mt-0">
-          Deterministic Proof Verification: <span id="footer-verification" class="text-status-verified-deep font-bold">COMPLETE</span> · <span id="footer-interventions">Zero Human Interventions Recorded</span>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-space-md mb-space-xl">
+          <div class="bg-surface-panel p-space-lg rounded-xl border border-border-subtle shadow-sm">
+            <p class="font-label-md text-label-md uppercase tracking-wider text-text-muted mb-space-sm">Ingested Shards</p>
+            <p class="font-headline-xl text-headline-xl font-bold tracking-tight text-text-primary tabular-nums"><span id="kpi-shards">—</span></p>
+            <p id="kpi-shards-sub" class="font-caption-micro text-caption-micro text-text-muted mt-1">awaiting live ledger…</p>
+          </div>
+          <div class="bg-surface-panel p-space-lg rounded-xl border border-border-subtle shadow-sm">
+            <p class="font-label-md text-label-md uppercase tracking-wider text-text-muted mb-space-sm">Disjoint Clusters</p>
+            <p class="font-headline-xl text-headline-xl font-bold tracking-tight text-text-primary tabular-nums"><span id="kpi-clusters">—</span></p>
+            <p id="kpi-clusters-sub" class="font-caption-micro text-caption-micro text-text-muted mt-1">Splink partition</p>
+          </div>
+          <div class="bg-surface-panel p-space-lg rounded-xl border border-status-verified-border bg-status-verified-surface/40 shadow-sm">
+            <p class="font-label-md text-label-md uppercase tracking-wider text-status-verified-deep mb-space-sm">Certified Goldens</p>
+            <p class="font-headline-xl text-headline-xl font-extrabold tracking-tight text-status-verified-deep tabular-nums"><span id="kpi-goldens">—</span></p>
+            <p id="kpi-goldens-sub" class="font-caption-micro text-caption-micro text-status-verified-deep font-semibold mt-1">—</p>
+          </div>
+          <div class="bg-surface-panel p-space-lg rounded-xl border border-border-subtle shadow-sm">
+            <p class="font-label-md text-label-md uppercase tracking-wider text-text-muted mb-space-sm">Policy Auto-Quarantine</p>
+            <p class="font-headline-xl text-headline-xl font-bold tracking-tight text-status-warning-deep tabular-nums"><span id="kpi-quarantine">—</span></p>
+            <p id="kpi-quarantine-sub" class="font-caption-micro text-caption-micro text-text-muted mt-1">disputed clusters</p>
+          </div>
         </div>
-</div>
-</section>
-<section id="steward-queue" class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-xl flex flex-col space-y-space-md">
-<div class="flex items-center justify-between">
-<div>
-<h2 class="font-headline-sm text-headline-sm font-bold text-text-primary">Steward Queue — Two-Tier</h2>
-<div class="font-caption-micro text-caption-micro text-text-muted">Tier-1 AI resolves inside Datalog authority (G1); Tier-2 humans own everything it escalates or that is overturned.</div>
-</div>
-<button id="steward-refresh" type="button" class="py-1.5 px-3 rounded-md bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-md text-label-md font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">Refresh</button>
-</div>
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-space-md">
-<div class="p-space-md rounded-lg bg-surface-muted border border-border-subtle">
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-label-md text-label-md font-bold text-text-primary">Tier-1 · AI Resolved</span>
-<span id="tier1-count" class="px-2 py-0.5 rounded bg-secondary text-on-secondary font-code-sm text-code-sm font-bold">0</span>
-</div>
-<div id="tier1-ai-list" class="space-y-space-sm"><div class="font-caption-micro text-caption-micro text-text-muted">No AI-resolved items.</div></div>
-</div>
-<div class="p-space-md rounded-lg bg-surface-muted border border-border-subtle">
-<div class="flex items-center justify-between mb-space-sm">
-<span class="font-label-md text-label-md font-bold text-text-primary">Tier-2 · Pending Human</span>
-<span id="tier2-count" class="px-2 py-0.5 rounded bg-primary text-on-primary font-code-sm text-code-sm font-bold">0</span>
-</div>
-<div id="tier2-human-list" class="space-y-space-sm"><div class="font-caption-micro text-caption-micro text-text-muted">No human-actionable items.</div></div>
-</div>
-</div>
-</section>
-</main>
-<!-- ====================================================================== -->
-<!-- INGEST SOURCES & EXPECTED OUTPUT MODAL                                  -->
-<!-- ====================================================================== -->
-<div id="source-modal" class="hidden fixed inset-0 z-40 items-center justify-center p-4">
-<div id="source-scrim" class="absolute inset-0 bg-[rgba(15,23,42,0.35)] backdrop-blur-[2px]"></div>
-<div role="dialog" aria-modal="true" aria-labelledby="source-title" class="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto bg-surface-panel border border-border-subtle rounded-xl shadow-[0_24px_64px_rgba(15,23,42,0.28)]">
-<header class="sticky top-0 z-10 bg-surface-panel/95 backdrop-blur px-margin py-space-lg border-b border-border-subtle flex items-start justify-between gap-4">
-<div>
-<div class="flex items-center gap-2">
-<span class="material-symbols-outlined text-primary text-[20px]">upload_file</span>
-<h2 id="source-title" class="font-headline-lg text-headline-lg font-bold text-text-primary tracking-tight">Ingest Sources &amp; Expected Output</h2>
-</div>
-<p class="font-body-sm text-body-sm text-text-muted mt-1">Upload a JSON or CSV fragment file, then define the JSON Schema every assembled golden must satisfy before the publisher writes it.</p>
-</div>
-<button id="source-close" type="button" aria-label="Close" class="p-1 rounded-md hover:bg-surface-muted text-text-muted hover:text-text-primary transition-colors shrink-0">
-<span class="material-symbols-outlined text-[18px]">close</span>
-</button>
-</header>
-<div class="p-margin grid grid-cols-1 lg:grid-cols-2 gap-space-xl">
-<!-- 1. Source dataset -->
-<section class="space-y-space-md min-w-0">
-<div class="flex items-center gap-2">
-<span class="w-5 h-5 rounded bg-primary text-on-primary font-code-sm text-code-sm font-bold flex items-center justify-center">1</span>
-<h3 class="font-headline-sm text-headline-sm font-bold text-text-primary">Source dataset</h3>
-</div>
-<div>
-<div class="font-label-md text-label-md uppercase tracking-wider text-text-muted mb-1">Available datasets</div>
-<div id="source-dataset-list" role="radiogroup" aria-label="Available datasets" class="space-y-1"></div>
-</div>
-<label for="source-file" id="source-drop" class="flex flex-col items-center justify-center gap-1.5 p-space-xl rounded-lg border-2 border-dashed border-border-strong bg-surface-muted hover:bg-surface-container-low hover:border-primary cursor-pointer text-center transition-colors duration-150">
-<span class="material-symbols-outlined text-[28px] text-primary">upload</span>
-<span class="font-label-lg text-label-lg text-text-primary">Choose a JSON or CSV fragment file</span>
-<span class="font-caption-micro text-caption-micro text-text-muted">one fragment · an array · {"fragments":[...]} · a columnar attribute,value CSV · or a native {"documents":[...]} dataset</span>
-<input id="source-file" type="file" accept=".json,.csv,.txt" class="sr-only"/>
-</label>
-<div id="upload-status" class="hidden p-space-sm rounded-md border font-code-sm text-code-sm whitespace-pre-wrap break-words"></div>
-<div id="upload-summary" class="hidden p-space-sm rounded-md bg-surface-muted border border-border-subtle font-code-sm text-code-sm text-text-body space-y-1"></div>
-<div class="flex flex-wrap gap-2">
-<button id="source-use" type="button" disabled class="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-container disabled:bg-border-subtle disabled:text-text-muted text-on-primary font-label-lg text-label-lg font-semibold transition-colors duration-150 active:scale-[0.99] disabled:cursor-not-allowed disabled:active:scale-100">Use this dataset</button>
-</div>
-<p class="font-caption-micro text-caption-micro text-text-muted">Parsed by mosaic-api <span class="font-code-sm text-code-sm">POST /upload</span>. An upload provides fragments only — nothing is published until the engine derives and the publisher validates.</p>
-</section>
-<!-- 2. Expected output -->
-<section class="space-y-space-md min-w-0">
-<div class="flex items-center gap-2">
-<span class="w-5 h-5 rounded bg-tertiary text-on-tertiary font-code-sm text-code-sm font-bold flex items-center justify-center">2</span>
-<h3 class="font-headline-sm text-headline-sm font-bold text-text-primary">Expected output</h3>
-</div>
-<label class="flex items-start gap-2 p-space-sm rounded-lg bg-surface-muted border border-border-subtle cursor-pointer">
-<input id="expected-enabled" type="checkbox" class="mt-0.5 rounded border-border-strong text-primary focus:ring-primary"/>
-<span>
-<span class="block font-label-lg text-label-lg text-text-primary">Require this JSON Schema before publish</span>
-<span class="block font-caption-micro text-caption-micro text-text-muted">A golden that fails validation is escalated, never published.</span>
-</span>
-</label>
-<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
-<label class="block min-w-0">
-<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Entity schema</span>
-<select id="expected-type" class="mt-1 w-full h-9 px-2 rounded-lg border border-border-strong bg-surface-panel font-code-sm text-code-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary">
-<option value="user">user</option>
-<option value="product">product</option>
-</select>
-</label>
-<div class="flex items-end">
-<button id="expected-default" type="button" class="w-full h-9 rounded-lg bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-lg text-label-lg transition-colors duration-150">Load default schema</button>
-</div>
-</div>
-<label class="block min-w-0">
-<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Draft 2020-12 JSON Schema</span>
-<textarea id="expected-schema" spellcheck="false" class="mt-1 w-full h-64 p-2 rounded-lg bg-surface-muted border border-border-strong font-code-sm text-code-sm text-text-primary leading-relaxed focus:border-primary focus:ring-1 focus:ring-primary"></textarea>
-</label>
-<div id="expected-error" class="hidden p-space-sm rounded-md bg-status-error-surface border border-status-error-border text-status-error-deep font-code-sm text-code-sm whitespace-pre-wrap break-words"></div>
-<div class="flex flex-wrap gap-2">
-<button id="expected-save" type="button" class="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg font-semibold transition-colors duration-150 active:scale-[0.99]">Save expected output</button>
-<button id="expected-clear" type="button" class="px-3 py-1.5 rounded-lg bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-label-lg text-label-lg transition-colors duration-150 active:scale-[0.99]">Use API default</button>
-</div>
-<p class="font-caption-micro text-caption-micro text-text-muted">When disabled, mosaic-api applies its packaged default per entity type (<span class="font-code-sm text-code-sm">data/mock/templates/expected_*_golden.json</span>). A custom schema applies to every cluster in the run.</p>
-</section>
-</div>
-<footer class="sticky bottom-0 bg-surface-panel/95 backdrop-blur px-margin py-space-md border-t border-border-subtle flex flex-wrap items-center justify-between gap-3">
-<span id="source-footer-note" class="font-caption-micro text-caption-micro text-text-muted">Source selection lasts this browser session; the expected output is remembered.</span>
-<button id="source-done" type="button" class="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg font-semibold transition-colors duration-150 active:scale-[0.99]">Done</button>
-</footer>
-</div>
-</div>
-<!-- Toast host -->
-<div id="toast" class="fixed bottom-6 right-6 z-50 flex flex-col items-end space-y-2 pointer-events-none"></div>
 
-<!-- Muse impact: read-only. Shows what the model did in the latest build, from that
-     build's own report. When a feature was off or ran without a model it says so. -->
-<dialog id="muse-dialog" aria-labelledby="muse-title" class="w-full max-w-4xl rounded-xl border border-border-subtle bg-surface-panel p-0 shadow-[0_24px_64px_rgba(15,23,42,0.28)] backdrop:bg-black/40">
-<div class="p-space-md space-y-space-md overflow-y-auto" style="max-height:88vh">
-<div class="flex items-center justify-between">
-<h2 id="muse-title" class="font-headline-sm text-headline-sm font-bold text-text-primary">Muse impact</h2>
-<button type="button" id="muse-close" class="p-1 rounded-md hover:bg-surface-muted text-text-muted hover:text-text-primary transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" aria-label="Close"><span class="material-symbols-outlined text-[18px]">close</span></button>
-</div>
-<p id="muse-sub" class="font-body-sm text-body-sm text-text-muted"></p>
-<section class="space-y-space-sm">
-<h3 class="font-headline-sm text-headline-sm font-bold text-text-primary">1. Grouping <span class="font-body-sm text-body-sm font-normal text-text-muted">did Muse join records that exact identifiers missed?</span></h3>
-<div id="muse-grouping" class="space-y-space-sm"></div>
-</section>
-<section class="space-y-space-sm">
-<h3 class="font-headline-sm text-headline-sm font-bold text-text-primary">2. Taxonomy <span class="font-body-sm text-body-sm font-normal text-text-muted">did Muse help name new categories, and did the data back them?</span></h3>
-<div id="muse-taxonomy" class="space-y-space-sm"></div>
-</section>
-</div>
-</dialog>
+        <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg mb-space-xl">
+          <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-1">Autonomous Datalog Pipeline</h2>
+          <p class="font-body-sm text-body-sm text-text-muted mb-space-md">Five stages, one fixpoint. Click a stage to open the matching workbench.</p>
+          <div id="pipeline-stages" class="grid grid-cols-1 md:grid-cols-5 gap-space-sm">
+            <button type="button" data-stage="simulator" class="text-left p-space-md rounded-lg border border-border-subtle bg-surface-muted hover:border-primary/60">
+              <p class="font-code-sm text-code-sm font-bold text-primary">01 · INGEST</p>
+              <p class="font-body-sm text-body-sm text-text-body mt-1">Provenance-bearing fragments land in the ledger.</p>
+            </button>
+            <button type="button" data-stage="explorer" class="text-left p-space-md rounded-lg border border-border-subtle bg-surface-muted hover:border-primary/60">
+              <p class="font-code-sm text-code-sm font-bold text-primary">02 · MATCH</p>
+              <p class="font-body-sm text-body-sm text-text-body mt-1">Splink proposes disjoint candidate clusters.</p>
+            </button>
+            <button type="button" data-stage="policy-models" class="text-left p-space-md rounded-lg border border-border-subtle bg-surface-muted hover:border-primary/60">
+              <p class="font-code-sm text-code-sm font-bold text-primary">03 · DERIVE</p>
+              <p class="font-body-sm text-body-sm text-text-body mt-1">Manglekit Datalog solves Horn clauses to fixpoint.</p>
+            </button>
+            <button type="button" data-stage="policy-models" class="text-left p-space-md rounded-lg border border-border-subtle bg-surface-muted hover:border-primary/60">
+              <p class="font-code-sm text-code-sm font-bold text-primary">04 · PUBLISH</p>
+              <p class="font-body-sm text-body-sm text-text-body mt-1">Only derived values are written as goldens.</p>
+            </button>
+            <button type="button" data-stage="steward" class="text-left p-space-md rounded-lg border border-border-subtle bg-surface-muted hover:border-primary/60">
+              <p class="font-code-sm text-code-sm font-bold text-primary">05 · ESCALATE</p>
+              <p class="font-body-sm text-body-sm text-text-body mt-1">Ties and missing rules fail closed to stewards.</p>
+            </button>
+          </div>
+        </div>
 
-<!-- Policy Copilot: English -> DRAFT policy change. The model only fills a closed
-     vocabulary; fixed templates compile it; the Datalog engine validates it.
-     Nothing is applied from here. -->
-<dialog id="copilot-dialog" aria-labelledby="copilot-title" class="w-full max-w-2xl rounded-xl border border-border-subtle bg-surface-panel p-0 shadow-[0_24px_64px_rgba(15,23,42,0.28)] backdrop:bg-black/40">
-<form method="dialog" id="copilot-form" class="p-space-md space-y-space-sm">
-<div class="flex items-center justify-between">
-<h2 id="copilot-title" class="font-headline-sm text-headline-sm font-bold text-text-primary">Policy Copilot</h2>
-<button type="button" id="copilot-close" class="p-1 rounded-md hover:bg-surface-muted text-text-muted hover:text-text-primary transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" aria-label="Close"><span class="material-symbols-outlined text-[18px]">close</span></button>
-</div>
-<p class="font-body-sm text-body-sm text-text-muted">Describe a change in English. The proposer may only set a source's trust tier (1&ndash;3) or mark an attribute multivalued. Anything else is refused. The Datalog engine decides whether the draft is valid; nothing is applied.</p>
-<label for="copilot-text" class="sr-only">Instruction</label>
-<textarea id="copilot-text" rows="3" maxlength="500" class="w-full rounded-lg border border-border-strong bg-surface-muted p-2 font-code-sm text-code-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" placeholder="e.g. Treat crm as tier 3"></textarea>
-<div class="flex items-center justify-between">
-<span id="copilot-base" class="font-code-sm text-code-sm text-text-muted"></span>
-<button type="button" id="copilot-run" class="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-code-sm text-code-sm font-bold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.99]">Draft</button>
-</div>
-<div id="copilot-result" class="hidden space-y-1 font-code-sm text-code-sm" aria-live="polite">
-<div id="copilot-status" class="font-bold"></div>
-<div id="copilot-message" class="text-text-body"></div>
-<pre id="copilot-diff" class="hidden overflow-x-auto rounded bg-surface-muted border border-border-subtle p-2 text-text-body"></pre>
-</div>
-</form>
-</dialog>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-space-md">
+          <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg">
+            <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-space-sm">Downstream Dispatch</h2>
+            <div class="flex flex-col gap-space-sm">
+              <div class="rounded-lg border border-border-subtle p-space-md">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="font-label-lg text-label-lg font-semibold text-text-primary">OTP Agent</p>
+                  <span id="dispatch-otp-badge" class="px-2 py-0.5 rounded bg-surface-muted border border-border-subtle font-code-sm text-code-sm font-bold text-text-muted">—</span>
+                </div>
+                <p class="font-caption-micro text-caption-micro text-text-muted mt-1">Policy <span id="dispatch-otp-policy" class="font-code-sm">—</span> · <span id="dispatch-otp-action">—</span></p>
+                <button id="btn-otp-specs" type="button" class="mt-space-sm px-3 py-1.5 rounded-lg bg-primary text-on-primary font-code-sm text-code-sm font-semibold hover:bg-primary-container">Read OTP answer</button>
+                <pre id="dispatch-otp-detail" class="hidden mt-space-sm whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body bg-surface-muted border border-border-subtle rounded-lg p-2"></pre>
+              </div>
+              <div class="rounded-lg border border-border-subtle p-space-md">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="font-label-lg text-label-lg font-semibold text-text-primary">BCBS 239 Dossier</p>
+                  <span id="dispatch-bcbs-badge" class="px-2 py-0.5 rounded bg-surface-muted border border-border-subtle font-code-sm text-code-sm font-bold text-text-muted">—</span>
+                </div>
+                <p class="font-caption-micro text-caption-micro text-text-muted mt-1"><span id="dispatch-bcbs-audit">—</span> auto-documented conflicts</p>
+                <button id="btn-bcbs-export" type="button" class="mt-space-sm px-3 py-1.5 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Download audit manifest</button>
+              </div>
+              <div class="rounded-lg border border-border-subtle p-space-md">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="font-label-lg text-label-lg font-semibold text-text-primary">Analytical Graph</p>
+                  <span id="dispatch-graph-badge" class="px-2 py-0.5 rounded bg-surface-muted border border-border-subtle font-code-sm text-code-sm font-bold text-text-muted">—</span>
+                </div>
+                <p class="font-caption-micro text-caption-micro text-text-muted mt-1">Clean goldens only, shaped by the expected output.</p>
+                <button id="btn-graph-push" type="button" class="mt-space-sm px-3 py-1.5 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Export goldens (.json)</button>
+              </div>
+              <p class="flex items-center gap-2 font-code-sm text-code-sm">
+                <span id="dispatch-live-dot" class="w-2.5 h-2.5 rounded-full bg-status-warning"></span>
+                <span id="dispatch-live-label" class="text-text-muted font-bold uppercase tracking-wider">Connecting…</span>
+              </p>
+            </div>
+          </div>
+          <div class="lg:col-span-2 bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg">
+            <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-space-sm">Recent Trust Activity</h2>
+            <div id="recent-activity" class="flex flex-col gap-space-sm">
+              <div class="skeleton h-16 w-full"></div>
+              <div class="skeleton h-16 w-full"></div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-<!-- LLM Provider Configuration: runtime API key, base URL, model name -->
-<dialog id="llm-dialog" aria-labelledby="llm-title" class="w-full max-w-2xl rounded-xl border border-border-subtle bg-surface-panel p-0 shadow-[0_24px_64px_rgba(15,23,42,0.28)] backdrop:bg-black/40">
-<form method="dialog" id="llm-form" class="p-space-md space-y-space-md">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-2">
-<span class="material-symbols-outlined text-primary text-[18px]" aria-hidden="true">tune</span>
-<h2 id="llm-title" class="font-headline-sm text-headline-sm font-bold text-text-primary">LLM Provider Settings</h2>
+      <!-- ============ VIEW: LIVE EVENT LAB ============ -->
+      <section id="view-simulator" data-view-section="simulator" class="hidden" aria-label="Live Event Lab">
+        <h1 class="font-headline-lg text-headline-lg font-bold text-text-primary">Live Event Lab</h1>
+        <p class="font-body-sm text-body-sm text-text-muted mb-space-lg">Send real <span class="font-code-sm">POST /ingest/event</span> traffic, watch the latency waterfall, and preview exactly what downstream agents (and the MCP trust gate) would see.</p>
+
+        <div class="flex flex-wrap gap-2 mb-space-lg">
+          <button id="preset-clean" type="button" class="px-3.5 py-2 rounded-full bg-status-verified text-white font-label-lg text-label-lg font-semibold hover:opacity-90">Clean verified update</button>
+          <button id="preset-conflict" type="button" class="px-3.5 py-2 rounded-full bg-status-warning text-white font-label-lg text-label-lg font-semibold hover:opacity-90">Conflicting unverified phone → FIELD_WITHHELD</button>
+          <button id="preset-ambiguous" type="button" class="px-3.5 py-2 rounded-full bg-surface-panel border border-border-strong font-label-lg text-label-lg font-semibold hover:bg-surface-muted">Ambiguous multi-cluster → 409</button>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-space-md">
+          <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg flex flex-col gap-space-md">
+            <div>
+              <label for="sim-payload" class="font-label-lg text-label-lg font-semibold text-text-primary">Event payload</label>
+              <textarea id="sim-payload" rows="11" spellcheck="false" class="mt-1 w-full font-code-sm text-code-sm bg-surface-muted border border-border-subtle rounded-lg p-3 text-text-body focus:outline-none focus:ring-2 focus:ring-primary/40"></textarea>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="sim-run" type="button" class="px-4 py-2 rounded-lg bg-primary text-on-primary font-label-lg text-label-lg font-semibold hover:bg-primary-container">Send event →</button>
+              <button id="sim-copy-curl" type="button" class="px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Copy curl</button>
+              <button id="sim-copy-python" type="button" class="px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Copy Python</button>
+            </div>
+            <div>
+              <p class="font-label-md text-label-md font-semibold text-text-primary mb-1">curl</p>
+              <pre id="sim-curl" class="whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body bg-surface-muted border border-border-subtle rounded-lg p-3 max-h-40 overflow-auto"></pre>
+            </div>
+            <div>
+              <p class="font-label-md text-label-md font-semibold text-text-primary mb-1">Python</p>
+              <pre id="sim-python" class="whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body bg-surface-muted border border-border-subtle rounded-lg p-3 max-h-40 overflow-auto"></pre>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-space-md">
+            <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg">
+              <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-space-sm">Latency Waterfall</h2>
+              <div id="sim-waterfall" class="flex flex-col gap-2">
+                <p class="font-body-sm text-body-sm text-text-muted">No event sent yet.</p>
+              </div>
+            </div>
+            <div id="sim-result" class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg">
+              <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-space-sm">Ingest Result</h2>
+              <p class="font-body-sm text-body-sm text-text-muted">Run a preset or edit the payload, then send.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+              <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-md">
+                <h3 class="font-label-lg text-label-lg font-semibold text-text-primary mb-1">OTP Agent</h3>
+                <pre id="sim-otp" class="whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body max-h-48 overflow-auto">—</pre>
+              </div>
+              <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-md">
+                <h3 class="font-label-lg text-label-lg font-semibold text-text-primary mb-1">Refund Agent</h3>
+                <pre id="sim-refund" class="whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body max-h-48 overflow-auto">—</pre>
+              </div>
+              <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-md">
+                <h3 class="font-label-lg text-label-lg font-semibold text-text-primary mb-1">MCP Tool Preview</h3>
+                <pre id="sim-mcp" class="whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body max-h-48 overflow-auto">—</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ VIEW: ENTITY EXPLORER ============ -->
+      <section id="view-explorer" data-view-section="explorer" class="hidden" aria-label="Entity Explorer">
+        <h1 class="font-headline-lg text-headline-lg font-bold text-text-primary">Entity Explorer</h1>
+        <p class="font-body-sm text-body-sm text-text-muted mb-space-lg">Inspect a golden, its provenance graph, and the full proof behind it.</p>
+        <form id="explorer-form" class="flex flex-wrap items-end gap-2 mb-space-lg">
+          <div>
+            <label for="explorer-type" class="font-label-md text-label-md font-semibold text-text-primary">Entity type</label>
+            <select id="explorer-type" class="mt-1 block pl-2.5 pr-7 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm">
+              <option value="user">user</option>
+              <option value="product">product</option>
+              <option value="publication">publication</option>
+            </select>
+          </div>
+          <div class="min-w-0 flex-1 sm:max-w-xs">
+            <label for="explorer-id" class="font-label-md text-label-md font-semibold text-text-primary">Entity ID</label>
+            <input id="explorer-id" type="text" placeholder="P-001" class="mt-1 block w-full px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm focus:outline-none focus:ring-2 focus:ring-primary/40"/>
+          </div>
+          <button id="explorer-load" type="submit" class="px-4 py-2 rounded-lg bg-primary text-on-primary font-label-lg text-label-lg font-semibold hover:bg-primary-container">Load entity</button>
+          <button id="explorer-proof" type="button" class="px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Open proof drawer</button>
+        </form>
+        <div id="explorer-summary" class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg mb-space-md">
+          <p class="font-body-sm text-body-sm text-text-muted">Load an entity to see its golden attributes and lineage.</p>
+        </div>
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-space-md">
+          <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg">
+            <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-space-sm">Cluster &amp; Provenance Graph</h2>
+            <div id="explorer-graph"><p class="font-body-sm text-body-sm text-text-muted">Graph appears here after load.</p></div>
+          </div>
+          <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg">
+            <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-space-sm">Ledger Entities</h2>
+            <div id="explorer-results" class="flex flex-col gap-space-sm">
+              <div class="skeleton h-12 w-full"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ VIEW: STEWARD WORKBENCH ============ -->
+      <section id="view-steward" data-view-section="steward" class="hidden" aria-label="Steward Workbench">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-space-lg">
+          <div>
+            <h1 class="font-headline-lg text-headline-lg font-bold text-text-primary">Steward Workbench</h1>
+            <p class="font-body-sm text-body-sm text-text-muted">Master–detail triage. Keys: <span class="font-code-sm">J</span> next · <span class="font-code-sm">K</span> previous · <span class="font-code-sm">A</span> approve · <span class="font-code-sm">R</span> reject · <span class="font-code-sm">E</span> explain.</p>
+          </div>
+          <button id="steward-refresh" type="button" class="px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Refresh queue</button>
+        </div>
+
+        <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg mb-space-md">
+          <div class="flex flex-wrap items-center justify-between gap-space-md">
+            <div>
+              <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary">Overturn Circuit Breaker</h2>
+              <p id="breaker-status" class="font-body-sm text-body-sm text-text-muted mt-1">Loading autonomy status…</p>
+            </div>
+            <div id="breaker-gauge" class="shrink-0"></div>
+          </div>
+        </div>
+
+        <div role="tablist" aria-label="Steward queues" class="flex flex-wrap gap-2 mb-space-md">
+          <button type="button" role="tab" data-steward-tab="pending" aria-selected="true" class="steward-tab px-3.5 py-2 rounded-full bg-primary text-on-primary font-label-lg text-label-lg font-semibold">
+            Pending Human <span id="tier2-count" class="tabular-nums">—</span>
+          </button>
+          <button type="button" role="tab" data-steward-tab="ai" aria-selected="false" class="steward-tab px-3.5 py-2 rounded-full bg-surface-panel border border-border-strong font-label-lg text-label-lg font-semibold hover:bg-surface-muted">
+            AI Resolved (Audit) <span id="tier1-count" class="tabular-nums">—</span>
+          </button>
+          <button type="button" role="tab" data-steward-tab="g5" aria-selected="false" class="steward-tab px-3.5 py-2 rounded-full bg-surface-panel border border-border-strong font-label-lg text-label-lg font-semibold hover:bg-surface-muted">
+            G5 Rule Drafts <span id="g5-count" class="tabular-nums">—</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-5 gap-space-md">
+          <div id="steward-list" class="xl:col-span-2 flex flex-col gap-space-sm" role="listbox" aria-label="Steward queue">
+            <div class="skeleton h-20 w-full"></div>
+            <div class="skeleton h-20 w-full"></div>
+          </div>
+          <div id="steward-detail" class="xl:col-span-3 bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg">
+            <p class="font-body-sm text-body-sm text-text-muted">Select an item to inspect its evidence, AI trace, and available actions.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ VIEW: POLICY & MODELS ============ -->
+      <section id="view-policy-models" data-view-section="policy-models" class="hidden" aria-label="Policy and Models">
+        <h1 class="font-headline-lg text-headline-lg font-bold text-text-primary">Policy &amp; Model Router Studio</h1>
+        <p class="font-body-sm text-body-sm text-text-muted mb-space-lg">Draft Datalog changes in English (the engine judges them), preview the diff, and route the high-volume proposer independently of governance.</p>
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-space-md mb-space-md">
+          <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg">
+            <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-space-sm">Policy Copilot</h2>
+            <label for="copilot-instruction" class="font-label-md text-label-md font-semibold text-text-primary">Instruction</label>
+            <textarea id="copilot-instruction" rows="3" placeholder="e.g. Prefer the newest verified phone when ranks tie" class="mt-1 w-full font-body-sm text-body-sm bg-surface-muted border border-border-subtle rounded-lg p-3 text-text-body focus:outline-none focus:ring-2 focus:ring-primary/40"></textarea>
+            <div class="flex flex-wrap items-end gap-2 mt-space-md">
+              <div>
+                <label for="copilot-base" class="font-label-md text-label-md font-semibold text-text-primary">Base profile</label>
+                <select id="copilot-base" class="mt-1 block pl-2.5 pr-7 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm"></select>
+              </div>
+              <button id="copilot-run" type="button" class="px-4 py-2 rounded-lg bg-primary text-on-primary font-label-lg text-label-lg font-semibold hover:bg-primary-container">Draft change</button>
+              <button id="copilot-apply" type="button" class="px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Apply active profile preview</button>
+            </div>
+            <p id="copilot-status" class="font-body-sm text-body-sm text-text-muted mt-space-sm">Drafts are never applied or published by the Copilot — the engine compile verdict decides.</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-space-sm mt-space-md">
+              <div>
+                <p class="font-label-md text-label-md font-semibold text-text-muted mb-1">Base Datalog</p>
+                <pre id="copilot-diff-left" class="whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body bg-surface-muted border border-border-subtle rounded-lg p-3 max-h-64 overflow-auto">—</pre>
+              </div>
+              <div>
+                <p class="font-label-md text-label-md font-semibold text-text-muted mb-1">Drafted Datalog</p>
+                <pre id="copilot-diff-right" class="whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body bg-surface-muted border border-border-subtle rounded-lg p-3 max-h-64 overflow-auto">—</pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-space-md">
+            <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg">
+              <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary mb-space-sm">Model Router</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+                <div class="rounded-lg border border-status-verified-border bg-status-verified-surface/40 p-space-md">
+                  <p class="font-code-sm text-code-sm font-bold text-status-verified-deep">GOVERNANCE · LLM_MODEL</p>
+                  <p class="font-caption-micro text-caption-micro text-text-body mt-1">Policy Copilot, AI Steward, G5 induction, adjudication. Never overridden by the proposer route.</p>
+                  <label for="llm-model" class="font-label-md text-label-md font-semibold text-text-primary mt-2 block">Model</label>
+                  <input id="llm-model" type="text" class="mt-1 block w-full px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm" placeholder="muse-spark"/>
+                </div>
+                <div class="rounded-lg border border-border-subtle bg-surface-muted p-space-md">
+                  <p class="font-code-sm text-code-sm font-bold text-primary">PROPOSER · PROPOSER_LLM_MODEL</p>
+                  <p class="font-caption-micro text-caption-micro text-text-body mt-1">High-volume proposer + candidate judge only. Blank = follows LLM_MODEL.</p>
+                  <label for="llm-proposer-model" class="font-label-md text-label-md font-semibold text-text-primary mt-2 block">Proposer model</label>
+                  <input id="llm-proposer-model" type="text" class="mt-1 block w-full px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm" placeholder="(same as LLM_MODEL)"/>
+                </div>
+                <div>
+                  <label for="llm-base-url" class="font-label-md text-label-md font-semibold text-text-primary">Base URL</label>
+                  <div class="flex gap-1 mt-1">
+                    <input id="llm-base-url" type="text" class="block w-full px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm" placeholder="https://api.meta.ai/v1"/>
+                    <button id="llm-meta-preset" type="button" class="px-2.5 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted whitespace-nowrap">Meta preset</button>
+                  </div>
+                </div>
+                <div>
+                  <label for="llm-api-key" class="font-label-md text-label-md font-semibold text-text-primary">API key</label>
+                  <input id="llm-api-key" type="password" autocomplete="off" class="mt-1 block w-full px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm" placeholder="Leave blank to keep the stored key"/>
+                  <p id="llm-config-status" class="font-caption-micro text-caption-micro text-text-muted mt-1">—</p>
+                </div>
+              </div>
+              <label class="flex items-center gap-2 mt-space-md font-body-sm text-body-sm text-text-body">
+                <input id="llm-mock" type="checkbox" class="rounded border-border-strong text-primary focus:ring-primary/40"/>
+                Mock mode (offline, deterministic)
+              </label>
+              <div class="flex flex-wrap gap-2 mt-space-md">
+                <button id="llm-save" type="button" class="px-4 py-2 rounded-lg bg-primary text-on-primary font-label-lg text-label-lg font-semibold hover:bg-primary-container">Save routing</button>
+                <button id="llm-test-wire" type="button" class="px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Test Wire</button>
+              </div>
+              <pre id="llm-test-result" class="mt-space-md whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body bg-surface-muted border border-border-subtle rounded-lg p-3 max-h-48 overflow-auto">Wire probe not run yet.</pre>
+            </div>
+
+            <div class="bg-surface-panel rounded-xl border border-border-subtle shadow-sm p-space-lg">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-space-sm">
+                <h2 class="font-headline-sm text-headline-sm font-bold text-text-primary">Active Profile Rules</h2>
+                <span id="policy-compile" class="font-code-sm text-code-sm font-semibold text-text-muted">—</span>
+              </div>
+              <div id="policy-rules" class="flex flex-col gap-2 mb-space-md">
+                <p class="font-body-sm text-body-sm text-text-muted">Apply a profile preview to render its rules.</p>
+              </div>
+              <p class="font-label-md text-label-md font-semibold text-text-muted mb-1">Horn clauses</p>
+              <pre id="policy-horn" class="whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body bg-surface-muted border border-border-subtle rounded-lg p-3 max-h-56 overflow-auto">—</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
 </div>
-<button type="button" id="llm-close" class="p-1 rounded-md hover:bg-surface-muted text-text-muted hover:text-text-primary transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" aria-label="Close"><span class="material-symbols-outlined text-[18px]">close</span></button>
+
+<!-- ======================= PROOF & TIME-TRAVEL DRAWER ======================= -->
+<aside id="proof-drawer" class="hidden fixed inset-y-0 right-0 z-40 w-full max-w-xl bg-surface-panel border-l border-border-subtle shadow-xl flex-col" role="dialog" aria-modal="true" aria-labelledby="proof-title">
+  <div class="flex items-start justify-between gap-2 px-space-lg py-space-md border-b border-border-subtle">
+    <div class="min-w-0">
+      <h2 id="proof-title" class="font-headline-sm text-headline-sm font-bold text-text-primary truncate">Proof</h2>
+      <p id="proof-verdict" class="font-body-sm text-body-sm text-text-muted mt-0.5">Loading…</p>
+    </div>
+    <button id="proof-close" type="button" aria-label="Close proof drawer" class="px-2.5 py-1.5 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted font-code-sm text-code-sm font-semibold">✕</button>
+  </div>
+  <div role="tablist" aria-label="Proof views" class="flex gap-2 px-space-lg py-2 border-b border-border-subtle">
+    <button type="button" role="tab" data-proof-tab="summary" aria-selected="true" class="proof-tab px-3 py-1.5 rounded-full bg-primary text-on-primary font-code-sm text-code-sm font-semibold">Summary</button>
+    <button type="button" role="tab" data-proof-tab="graph" aria-selected="false" class="proof-tab px-3 py-1.5 rounded-full bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold">Cluster Graph</button>
+    <button type="button" role="tab" data-proof-tab="raw" aria-selected="false" class="proof-tab px-3 py-1.5 rounded-full bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold">Raw Proof</button>
+  </div>
+  <div class="flex-1 overflow-y-auto px-space-lg py-space-md flex flex-col gap-space-md">
+    <div id="proof-summary-panel" class="flex flex-col gap-space-md">
+      <div id="proof-timeline" class="flex flex-col gap-2"></div>
+      <div>
+        <h3 class="font-label-lg text-label-lg font-semibold text-text-primary mb-2">Conflicting sources</h3>
+        <div id="proof-conflicts" class="flex flex-col gap-space-sm"></div>
+      </div>
+    </div>
+    <div id="proof-graph-panel" class="hidden"><div id="proof-graph"></div></div>
+    <div id="proof-raw-panel" class="hidden">
+      <pre id="proof-raw-json" class="whitespace-pre-wrap break-words font-code-sm text-code-sm text-text-body bg-surface-muted border border-border-subtle rounded-lg p-3"></pre>
+    </div>
+  </div>
+</aside>
+
+<!-- ======================= COMMAND PALETTE ======================= -->
+<div id="cmd-palette" class="hidden fixed inset-0 z-50 bg-black/40 flex items-start justify-center px-4 pt-24" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="w-full max-w-lg bg-surface-panel border border-border-subtle rounded-xl shadow-xl p-space-md">
+    <div class="flex items-center gap-2">
+      <input id="cmd-palette-input" type="text" placeholder="Type a view or action…" autocomplete="off" class="flex-1 min-w-0 px-3 py-2.5 rounded-lg bg-surface-muted border border-border-subtle font-body-md text-body-md text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/40"/>
+      <button id="cmd-palette-close" type="button" aria-label="Close command palette" class="px-2.5 py-1.5 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted font-code-sm text-code-sm font-semibold">✕</button>
+    </div>
+    <div id="cmd-palette-list" class="mt-space-sm flex flex-col gap-1 max-h-80 overflow-y-auto" role="listbox" aria-label="Commands"></div>
+    <p class="font-caption-micro text-caption-micro text-text-muted mt-2">↑↓ navigate · Enter run · Esc close</p>
+  </div>
 </div>
-<p class="font-body-sm text-body-sm text-text-muted">Configure any OpenAI-compatible endpoint (<span class="font-code-sm text-code-sm">LLM_BASE_URL</span>, <span class="font-code-sm text-code-sm">LLM_MODEL</span>, <span class="font-code-sm text-code-sm">LLM_API_KEY</span>). Keys stay on the server and are never returned to the browser.</p>
-<label class="flex items-start gap-2 p-space-sm rounded-lg bg-surface-muted border border-border-subtle cursor-pointer">
-<input id="llm-mock-mode" type="checkbox" class="mt-0.5 rounded border-border-strong text-primary focus:ring-primary"/>
-<span>
-<span class="block font-label-lg text-label-lg text-text-primary">Deterministic Mock Mode (<span class="font-code-sm text-code-sm">LLM_MOCK_MODE=true</span>)</span>
-<span class="block font-caption-micro text-caption-micro text-text-muted">Uncheck to route proposer and Policy Copilot calls to your live LLM endpoint.</span>
-</span>
-</label>
-<div class="space-y-space-sm">
-<label class="block">
-<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Base URL</span>
-<input id="llm-base-url" type="url" placeholder="https://api.openai.com/v1" class="mt-1 w-full h-9 px-2.5 rounded-lg border border-border-strong bg-surface-panel font-code-sm text-code-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"/>
-</label>
-<label class="block">
-<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">Model Name</span>
-<input id="llm-model" type="text" placeholder="e.g. gpt-4o-mini, claude-3-5-sonnet-20241022, llama3.1" class="mt-1 w-full h-9 px-2.5 rounded-lg border border-border-strong bg-surface-panel font-code-sm text-code-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"/>
-</label>
-<label class="block">
-<span class="flex items-center justify-between">
-<span class="font-label-md text-label-md uppercase tracking-wider text-text-muted">API Key</span>
-<span id="llm-key-hint" class="font-code-sm text-code-sm text-text-muted"></span>
-</span>
-<input id="llm-api-key" type="password" autocomplete="off" placeholder="sk-... (leave blank to keep existing key)" class="mt-1 w-full h-9 px-2.5 rounded-lg border border-border-strong bg-surface-panel font-code-sm text-code-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"/>
-</label>
-</div>
-<div id="llm-error" class="hidden p-space-sm rounded-md bg-status-error-surface border border-status-error-border text-status-error-deep font-code-sm text-code-sm whitespace-pre-wrap break-words"></div>
-<div class="flex items-center justify-end gap-2 pt-1">
-<button type="button" id="llm-save" class="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.99]">Save &amp; Apply</button>
-</div>
-</form>
-</dialog>
-<script src="./studio.js"></script>
-</body></html>
+
+<!-- Toasts -->
+<div id="toast-root" class="fixed bottom-4 right-4 z-[60] flex flex-col items-end gap-2 pointer-events-none"></div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@ project: muse-mosaic
 shape: build
 layout: standard
 phase: building
-updated: 2026-12-10
+updated: 2026-12-15
 attention: none
 ---
 
@@ -21,7 +21,7 @@ Muse Mosaic is an autonomous entity resolution and data assembly platform with d
 - **`trust-engine/`**: Pure Go service evaluating Manglekit Horn clauses **in-process** (SDK, no subprocess) deterministically in ~14ms (measured 13.7–17.9ms/op, 2026-12-10 bench); taxonomy hot-reload via ticker + `/reload-taxonomies`.
 - **`matching-engine/`**: Splink 5 + DuckDB blocking & clustering, plus `POST /match/incremental` for single-record re-scoring.
 - **`mcp-server/`**: MCP trust gate (`get_verified_golden`, `check_action_permission`, `explain_decision`) for external AI agents.
-- **`web/`**: Studio Cockpit UI with the two-tier steward queue (Tier-1 AI Resolved / Tier-2 Pending Human).
+- **`web/`**: Studio UI v0.4.0 — zero-build ES modules (`web/js/`), left-rail shell with 5 views, command palette, pure-SVG provenance graph, Proof drawer, Live Event Lab, master–detail Steward Workbench, Policy & Model Router (incl. `POST /api/v1/llm/test`).
 
 AI-steward refactor Blocks A–E landed 2026-12-10 on branch `dev`
 (in-process engine, single-model config, two-tier stewardship with overturn
@@ -29,5 +29,9 @@ breaker, G5 induction + shadow replay + promote, incremental matching, MCP
 gate, two-tier UI). Pre-release hardening (2026-12-10): MCP path-traversal +
 fail-closed upstream handling, AI reject always escalates (never terminal),
 dry-run fact-set parity with live derive, token-boundary induction matching.
-Full suite: 498 passed of 499 collected; one pre-existing environment failure remains (Olist
+Full suite: 504 passed of 505 collected; one pre-existing environment failure remains (Olist
 raw dataset absent at `/tmp/opencode/olist`).
+Studio v0.4.0 (2026-12-15): `proposer_model` in LLM config + mock-safe
+`POST /api/v1/llm/test`; monolithic `web/studio.js` replaced by ES modules
+under `web/js/` with `web/tokens.css`, command palette, proof drawer and
+visibility-aware polling; `web/studio.css` rebuilt via `scripts/build_css.sh`.

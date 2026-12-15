@@ -227,7 +227,8 @@ def test_static_exemption_is_root_only_and_covers_jpg(tmp_path):
     # Root-level static assets stay loadable, images included (.jpg/.webp).
     assert c.get("/logo.jpg").status_code == 200
     assert c.get("/brandmark.jpg").status_code == 200
-    assert c.get("/studio.js").status_code == 200
+    assert c.get("/js/main.js").status_code == 200
+    assert c.get("/tokens.css").status_code == 200
     # An API entity_id that merely ends in a static suffix must NOT bypass auth.
     assert c.get("/golden/user/avatar.png").status_code == 401
     assert c.get("/golden/user/avatar.jpg").status_code == 401

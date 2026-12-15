@@ -131,7 +131,7 @@ module.exports = Object.assign(
       }
     },
   {
-    content: [__dirname + "/index.html", __dirname + "/studio.js"],
+    content: [__dirname + "/index.html", __dirname + "/js/**/*.js"],
     plugins: [require("@tailwindcss/forms"), require("@tailwindcss/container-queries")],
   }
 );

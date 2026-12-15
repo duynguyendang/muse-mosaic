@@ -174,16 +174,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async def require_token(request: Request, call_next):
             """Gate every API route when a token is configured — reads carry
             PII (/export, /golden, /explain, /steward), so they are not open.
-            Exempt: GET /health, root-level static assets, OPTIONS.
+            Exempt: GET /health, static assets, OPTIONS.
 
-            The static exemption is deliberately root-only (single path
-            segment): an API path such as /golden/user/avatar.png merely
-            ENDING in a static suffix must still require a token."""
+            Root-level assets keep the single-segment rule (an API path such
+            as /golden/user/avatar.png merely ENDING in a static suffix must
+            still require a token); the Studio's ES modules under /js/ and
+            /tokens.css are exempt by exact prefix/suffix instead."""
             path = request.url.path
+            lower_path = path.lower()
             is_root_static = path == "/" or (
                 request.method in ("GET", "HEAD")
-                and "/" not in path.lstrip("/")
-                and path.lower().endswith(_static_suffixes)
+                and (
+                    ("/" not in path.lstrip("/") and lower_path.endswith(_static_suffixes))
+                    or lower_path == "/tokens.css"
+                    or (lower_path.startswith("/js/") and lower_path.endswith(".js"))
+                )
             )
             if path == "/health" or is_root_static or request.method == "OPTIONS":
                 return await call_next(request)

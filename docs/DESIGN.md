@@ -264,7 +264,7 @@ components:
 
 ## Overview
 
-Muse Mosaic is an **Autonomous Data Assembly Studio** built around **Deterministic Veracity and Observability**. The cockpit (`web/index.html` + `web/studio.js`) presents live ledger telemetry, Datalog policy execution, operational invariants, and downstream dispatch controls on a single high-density landscape canvas.
+Muse Mosaic is an **Autonomous Data Assembly Studio** built around **Deterministic Veracity and Observability**. The v0.4.0 Studio (`web/index.html` + `web/tokens.css` + ES modules under `web/js/`) presents live ledger telemetry, Datalog policy execution, operational invariants, and downstream dispatch controls across five left-rail workspaces (Command Center, Live Event Lab, Entity Explorer, Steward Workbench, Policy & Models).
 
 - **Design Movement**: Technical Minimalist & Linear Modern — crisp `1px` structural framing on a cool slate canvas (`#F1F5F9`), high-contrast slate typography (`#0F172A`), and jewel-toned semantic status accents.
 - **Evidentiary Semantics**: Visual attributes encode trust boundaries directly. Solid emerald borders (`#86EFAC`) mark Datalog-certified facts and Stage 05 dispatch; dashed amber borders (`#FDE68A` / `#D97706`) mark probabilistic hypotheses or policy-quarantined disputes; crimson (`#DC2626`) marks API-unreachable or policy-violation states.

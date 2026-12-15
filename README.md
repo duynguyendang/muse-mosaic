@@ -120,7 +120,7 @@ trust-engine. Try it end-to-end with the runnable examples in
 
 ## Key Verified Benchmarks
 
-Comprehensive verified benchmark results across 499 automated tests:
+Comprehensive verified benchmark results across 505 automated tests:
 
 | Headline result | Measured |
 | --- | --- |
@@ -158,6 +158,7 @@ Detailed breakdowns and witness logs:
 - **Tier-1 AI Steward + G5 induction (2026-12-10):**
   - Escalations enter a `pending_ai` queue worked asynchronously by the AI steward (`ai_steward.py`): four read-only ledger tools, a closed verdict schema, a hard dry-run against the real engine first — rule **G1** blocks it from approving critical attributes (e.g. `phone`) under `retail_balanced` and everything under `strict_bcbs239`, downgrading to a human with the investigation attached. Human overturns of sampled AI resolutions feed a circuit breaker (>2% over ≥20 sampled → durable freeze).
   - G5 induction (`rule_induction.py`) mines accepted/rejected merge labels + unmapped categorical values into taxonomy-synonym drafts, Shadow-Replays them through the trust-engine, and only a human promotion writes the new taxonomy version — after which the next batch publishes with zero LLM calls.
+- **Studio UI/UX v0.4.0 (2026-12-15):** the cockpit is now a zero-build ES-Module studio (`web/js/core|components|views`, `web/tokens.css`, precompiled Tailwind): collapsible left rail with 5 views (Command Center, Live Event Lab with presets/latency waterfall/downstream previews, Entity Explorer, master–detail Steward Workbench with `J/K/A/R/E` triage, Policy & Model Router with Copilot diff + live `POST /api/v1/llm/test` wire probe), `Cmd/Ctrl+K` command palette, pure-SVG Cluster & Provenance Graph, Proof & Time-Travel drawer, light/dark tokens — all XSS-safe DOM rendering, zero hardcoded demo numbers, no secrets in browser storage. See [`web/README.md`](web/README.md).
 
 *(Full benchmark logs and methodology: [`docs/TEST-REPORT.md`](docs/TEST-REPORT.md))*
 
@@ -173,7 +174,7 @@ Detailed breakdowns and witness logs:
 ├── mcp-server/        # Thin MCP trust gate for external AI agents (get_verified_golden / check_action_permission / explain_decision)
 ├── examples/          # Runnable REST + HMAC-webhook integration demos (POST /ingest/event, downstream gating, steward approve, explain)
 ├── shared/            # Shared Splink core used by both matching transports
-├── web/               # Studio UI (HTML/Tailwind/JS), brand assets, and architecture slides
+├── web/               # Studio UI v0.4.0 (zero-build ES modules under web/js/, tokens.css, precompiled Tailwind), brand assets
 ├── data/              # Policy profiles (strict_bcbs239, retail_balanced, analytical_mesh), mock data, entity schema contracts (data/schemas/)
 ├── docs/              # ARCHITECTURE.md, TEST-REPORT.md, ROADMAP.md
 └── scripts/           # Scale and evaluation harnesses; zero-touch onboarding (onboard.py)
