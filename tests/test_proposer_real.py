@@ -133,3 +133,38 @@ def test_real_proposal_transport_failure_fails_closed():
         assert exc.value.kind in ("unreachable", "transport")
 
     asyncio.run(run())
+
+
+def test_real_proposal_uses_proposer_model_override(monkeypatch):
+    import asyncio
+
+    import meta_client
+
+    seen: dict = {}
+
+    async def fake_chat_json(_settings, **kwargs):
+        seen.update(kwargs)
+        return (
+            {
+                "attributes": {
+                    "phone": {
+                        "proposed_value": "+84-B",
+                        "confidence": "high",
+                        "explanation": "Authoritative verified.",
+                        "evidence_fact_ids": ["f1"],
+                        "injection_detected": False,
+                    }
+                }
+            },
+            {"total_tokens": 11},
+        )
+
+    monkeypatch.setattr(meta_client, "chat_json", fake_chat_json)
+    out = asyncio.run(
+        real_proposal(
+            [fact("f1", "phone", "+84-B")],
+            settings(proposer_model_id="muse-ember-1.1"),
+        )
+    )
+    assert seen["model"] == "muse-ember-1.1"
+    assert out["model"] == "muse-ember-1.1"

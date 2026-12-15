@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Verify the pinned LLM_MODEL live (CSD A-19) and log the evidence.
 
-Three calls, exactly the two governance positions the model is mounted on:
+Four checks, exactly the two governance positions the model is mounted on,
+plus a wire-compatibility round-trip:
 
   1. Policy Copilot, in-vocabulary: one instruction -> closed PolicySpec ->
      deterministic compile -> `mkit eval` verdict (local, free).
@@ -9,9 +10,10 @@ Three calls, exactly the two governance positions the model is mounted on:
      MUST refuse (`unsupported`) — the closed vocabulary holds live.
   3. Escalation adjudication: `adjudicate_escalation` returns a steward note
      (never a publish, never a winner).
+  4. Wire check: strict `json_schema` round-trip preserves `<`/`>` in values.
 
 Run log: docs/runs/<ts>-model-<sha>.json — SHA, date, model id, per-call
-status, usage tokens, and outputs. Exit 0 only when all three behave:
+status, usage tokens, and outputs. Exit 0 only when all four behave:
 
     set -a && . ./.env && set +a
     python3 scripts/verify_model.py
@@ -124,6 +126,41 @@ async def _run(settings) -> list[dict[str, Any]]:
             "check_first": note.get("check_first"),
         }
     )
+
+    # 4. Wire check: strict json_schema round-trip must preserve "<"/">"
+    #    characters in string values without truncation.
+    from meta_client import MetaCallError, chat_json
+
+    wire_status = "failed"
+    wire_usage: dict[str, Any] = {}
+    try:
+        parsed, wire_usage = await chat_json(
+            settings,
+            model=settings.muse_model_id,
+            system="Return the company name verbatim as JSON.",
+            user='Company: "Acme <Holdings> Corp"',
+            schema_name="company_name_echo",
+            schema={
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+                "additionalProperties": False,
+            },
+            reasoning_effort="low",
+            prompt_cache_key="mosaic-verify-wire-v1",
+        )
+        if parsed.get("name") == "Acme <Holdings> Corp":
+            wire_status = "ok"
+    except MetaCallError as exc:
+        wire_usage = {"error": f"{exc.kind}: {exc}"}
+    calls.append(
+        {
+            "name": "wire_angle_bracket_roundtrip",
+            "status": wire_status,
+            "model": settings.muse_model_id,
+            "usage": wire_usage,
+        }
+    )
     return calls
 
 
@@ -144,6 +181,8 @@ def main() -> int:
         and calls[0].get("proposer") == "live"
         and calls[1]["status"] == "unsupported"
         and calls[2]["status"] == "adjudicated"
+        and len(calls) > 3
+        and calls[3]["status"] == "ok"
     )
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     sha = _git_sha()
@@ -153,6 +192,7 @@ def main() -> int:
         "git_sha": sha,
         "git_dirty": _git_dirty(),
         "model_id": settings.muse_model_id,
+        "proposer_model_id": settings.effective_proposer_model_id,
         "result": "verified" if ok else "failed",
         "calls": calls,
     }

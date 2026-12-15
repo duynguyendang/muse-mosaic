@@ -120,7 +120,7 @@ trust-engine. Try it end-to-end with the runnable examples in
 
 ## Key Verified Benchmarks
 
-Comprehensive verified benchmark results across 493 automated tests:
+Comprehensive verified benchmark results across 499 automated tests:
 
 | Headline result | Measured |
 | --- | --- |
@@ -154,6 +154,7 @@ Detailed breakdowns and witness logs:
   - **0.0% manual touch** needed on clean runs; automatic fail-closed isolation on conflicts.
 - **Single-model governance (1 model, `muse-spark`):**
   - One model (`LLM_MODEL`) carries every governance hook: the wide-bandwidth semantic judge, the Policy Copilot mapping natural language into the closed `PolicySpec` vocabulary (time-window instructions are refused, live), escalation adjudication notes, and the **Tier-1 AI Steward** below. Verified in 3 calls / 2,288 tokens with `mkit` compiling the drafted change: [`docs/runs/20261106T051617Z-wonder-45b168156cb9.json`](docs/runs/20261106T051617Z-wonder-45b168156cb9.json) (historical two-model run log; the harness is now `scripts/verify_model.py`). The model stays under the deterministic control of Manglekit Datalog — it never writes Datalog, publishes, or overrides the engine.
+  - Optional split: `PROPOSER_LLM_MODEL` routes only the high-volume proposer/judge calls to a second model (e.g. `muse-ember-1.1`); governance hooks keep using `LLM_MODEL`, and unset = unchanged single-model behavior. Live Ember verification is pending valid endpoint credentials (2026-12-15 probe: HTTP 401 `invalid_api_key` at the configured Meta endpoint — see `docs/TEST-REPORT.md` addendum); the client already handles unsupported optional fields gracefully (one strip-and-retry on HTTP 400, strict schema intact).
 - **Tier-1 AI Steward + G5 induction (2026-12-10):**
   - Escalations enter a `pending_ai` queue worked asynchronously by the AI steward (`ai_steward.py`): four read-only ledger tools, a closed verdict schema, a hard dry-run against the real engine first — rule **G1** blocks it from approving critical attributes (e.g. `phone`) under `retail_balanced` and everything under `strict_bcbs239`, downgrading to a human with the investigation attached. Human overturns of sampled AI resolutions feed a circuit breaker (>2% over ≥20 sampled → durable freeze).
   - G5 induction (`rule_induction.py`) mines accepted/rejected merge labels + unmapped categorical values into taxonomy-synonym drafts, Shadow-Replays them through the trust-engine, and only a human promotion writes the new taxonomy version — after which the next batch publishes with zero LLM calls.

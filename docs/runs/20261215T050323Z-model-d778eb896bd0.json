@@ -1,0 +1,49 @@
+{
+  "harness": "scripts/verify_model.py",
+  "date_utc": "20261215T050323Z",
+  "git_sha": "d778eb896bd03c931e1683b9f1cf4f56002b0c0d",
+  "git_dirty": true,
+  "model_id": "muse-ember-1.1",
+  "proposer_model_id": "muse-ember-1.1",
+  "result": "failed",
+  "calls": [
+    {
+      "name": "copilot_in_vocabulary",
+      "instruction": "treat crm as tier 3 and treat marketplace-like as tier 2",
+      "status": "unavailable",
+      "proposer": "live",
+      "usage": null,
+      "spec": null,
+      "diff": [],
+      "checks": null,
+      "applied": false
+    },
+    {
+      "name": "copilot_out_of_vocabulary",
+      "instruction": "expire every fact 24 hours after it arrives",
+      "status": "unavailable",
+      "proposer": "live",
+      "message": "Policy proposer unavailable: Muse refused the call (HTTP 401): {\"error\":{\"code\":\"invalid_api_key\",\"message\":\"Unauthorized\",\"param\":null,\"type\":\"authentication_error\"}}",
+      "usage": null,
+      "applied": false
+    },
+    {
+      "name": "escalation_adjudication",
+      "status": "failed",
+      "model": "muse-ember-1.1",
+      "usage": null,
+      "note": "Adjudication failed (refused); steward decides unaided.",
+      "stronger_side": null,
+      "missing_evidence": null,
+      "check_first": null
+    },
+    {
+      "name": "wire_angle_bracket_roundtrip",
+      "status": "failed",
+      "model": "muse-ember-1.1",
+      "usage": {
+        "error": "refused: Muse refused the call (HTTP 401): {\"error\":{\"code\":\"invalid_api_key\",\"message\":\"Unauthorized\",\"param\":null,\"type\":\"authentication_error\"}}"
+      }
+    }
+  ]
+}

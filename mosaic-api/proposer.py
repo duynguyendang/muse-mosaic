@@ -128,7 +128,7 @@ async def real_proposal(facts: list[CandidateFact], settings: Settings) -> dict[
     try:
         parsed, _usage = await chat_json(
             settings,
-            model=settings.muse_model_id,
+            model=settings.effective_proposer_model_id,
             system=SYSTEM_PROMPT,
             user="Fragments:\n" + json.dumps(payload_facts, ensure_ascii=False, indent=1),
             schema_name="mosaic_proposal",
@@ -156,7 +156,7 @@ async def real_proposal(facts: list[CandidateFact], settings: Settings) -> dict[
             ) from exc
     return {
         "mode": "real",
-        "model": settings.muse_model_id,
+        "model": settings.effective_proposer_model_id,
         "attributes": attributes,
         "note": (
             "Muse Spark proposal via Meta Model API Chat Completions "

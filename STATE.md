@@ -29,5 +29,5 @@ breaker, G5 induction + shadow replay + promote, incremental matching, MCP
 gate, two-tier UI). Pre-release hardening (2026-12-10): MCP path-traversal +
 fail-closed upstream handling, AI reject always escalates (never terminal),
 dry-run fact-set parity with live derive, token-boundary induction matching.
-Full suite: 492 passed of 493 collected; one pre-existing environment failure remains (Olist
+Full suite: 498 passed of 499 collected; one pre-existing environment failure remains (Olist
 raw dataset absent at `/tmp/opencode/olist`).

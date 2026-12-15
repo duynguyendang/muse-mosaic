@@ -391,3 +391,34 @@ Stated here so the passing suite is not read as a broader claim:
 - The ledger is per-test-session; golden versions and tombstones are append-only.
 - No test calls the Meta API. Live model benchmarks are separate scripts and
   require `META_MODEL_API_KEY` in `.env` (not auto-loaded; export it first).
+
+## Addendum 2026-12-15 — muse-ember-1.1 proposer evaluation (offline part)
+
+- **Config/wiring landed:** optional `PROPOSER_LLM_MODEL`
+  (`Settings.proposer_model_id` + `effective_proposer_model_id` falling back
+  to `LLM_MODEL`) now drives `proposer.real_proposal` and
+  `muse_candidates._judge_batch` (including its verdict cache key);
+  Policy Copilot, Tier-1 AI Steward, G5 induction and adjudication keep
+  using `LLM_MODEL`. Unset/blank override is bit-identical to the previous
+  single-model behavior.
+- **Wire compatibility handling:** `meta_client.chat_json` keeps
+  `json_schema` `strict: True` always; an HTTP 400 caused by optional
+  `reasoning_effort`/`prompt_cache_key` fields now strips those fields and
+  retries once within the attempt budget. `<`/`>` in string values round-trip
+  untruncated (offline mock-transport tests).
+- **New tests:** `tests/test_config.py` (2: override/fallback + Wonder
+  deprecation warning preserved), `tests/test_meta_client.py` (3:
+  angle-bracket round-trip, optional-param fallback, non-optional 400 still
+  refuses), `test_proposer_real.py` (+1: proposer override routing).
+  Suite: 499 collected, 498 passed locally (1 pre-existing Olist raw-dataset
+  env failure, unchanged).
+- **Live probe BLOCKED (no verified numbers claimed):** raw and client-level
+  probes against the configured Meta endpoint (`api.meta.ai`) with
+  `muse-ember-1.1` returned HTTP 401 `invalid_api_key` on every variant
+  (low/medium/high reasoning + cache key, and no optional fields), and
+  `scripts/verify_model.py` recorded the same auth failure for all four
+  checks (`docs/runs/20261215T050323Z-model-d778eb896bd0.json`, exit 1).
+  Live governance/calibration benchmarks are therefore **not run**; rerun
+  the probe and `eval_hard_names --judge live` /
+  `eval_calibration --judge live --run-log` once a valid endpoint+key pair
+  is configured. The 99.5% `MUSE_AUTO_WITNESS` floor is unchanged.

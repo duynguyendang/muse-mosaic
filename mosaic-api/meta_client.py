@@ -5,7 +5,9 @@ One Chat Completions call per sub-agent step:
   Code-side Pydantic validation still applies — schema guarantees shape,
   never facts.
 - bounded transient retry (429/500/503/timeout, exp backoff + jitter,
-  honor Retry-After, max 3); 400/401/404/413 never retried.
+  honor Retry-After, max 3); 400/401/404/413 never retried — except a 400
+  caused by optional ``reasoning_effort``/``prompt_cache_key`` fields,
+  which retries once with those fields stripped (strict schema intact);
 - circuit breaker: 3 consecutive failures open the breaker for 30s; a trial
   half-open call that succeeds closes it.
 - usage captured per call (prompt/completion/total, cached/reasoning tokens)
@@ -171,6 +173,7 @@ async def chat_json(
         payload["prompt_cache_key"] = prompt_cache_key
 
     last_error: MetaCallError | None = None
+    stripped_optional = False
     for attempt in range(MAX_ATTEMPTS):
         try:
             async with httpx.AsyncClient(timeout=MUSE_TIMEOUT_SECONDS) as client:
@@ -200,6 +203,18 @@ async def chat_json(
                 )
                 if attempt < MAX_ATTEMPTS - 1:
                     await asyncio.sleep(min(wait, 30.0))
+                continue
+            if (
+                response.status_code == 400
+                and not stripped_optional
+                and ("reasoning_effort" in payload or "prompt_cache_key" in payload)
+            ):
+                # Some models/APIs reject optional fields with 400. Strip
+                # them and retry once within the same attempt budget; the
+                # strict json_schema contract itself is never relaxed.
+                payload.pop("reasoning_effort", None)
+                payload.pop("prompt_cache_key", None)
+                stripped_optional = True
                 continue
             raise MetaCallError(
                 "refused",
