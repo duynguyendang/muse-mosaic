@@ -721,7 +721,7 @@ def _pair_key(settings: Settings, pair: CandidatePair) -> str:
     prompt = system_prompt_for(spec.entity_type)
     payload = json.dumps(
         [
-            settings.muse_model_id,
+            settings.effective_proposer_model_id,
             spec.schema_version,
             hashlib.sha256(prompt.encode()).hexdigest()[:12],
             pair.left_profile,
@@ -799,7 +799,7 @@ async def _judge_batch(
         async with semaphore:
             parsed, usage = await chat_json(
                 settings,
-                model=settings.muse_model_id,
+                model=settings.effective_proposer_model_id,
                 system=prompt,
                 user="Pairs:\n" + _dump(payload),
                 schema_name="mosaic_candidate_verdicts",

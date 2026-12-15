@@ -139,6 +139,11 @@ class Settings:
     meta_model_api_key: str = ""
     meta_model_api_base_url: str = ""
     muse_model_id: str = ""
+    # Optional high-volume proposer override (PROPOSER_LLM_MODEL). Empty =
+    # use muse_model_id everywhere (single-model default). Governance hooks
+    # (Policy Copilot, AI Steward, G5 induction, adjudication) always use
+    # muse_model_id regardless of this override.
+    proposer_model_id: str = ""
     splink_enabled: bool = True
     matching_service_url: str = "http://127.0.0.1:8081"
     embedding_model: str = ""
@@ -265,6 +270,7 @@ class Settings:
             meta_model_api_key=get_any("LLM_API_KEY", "OPENAI_API_KEY", "META_MODEL_API_KEY"),
             meta_model_api_base_url=llm_base_url,
             muse_model_id=get_any("LLM_MODEL", "OPENAI_MODEL", "MUSE_MODEL_ID"),
+            proposer_model_id=get("PROPOSER_LLM_MODEL"),
             splink_enabled=_parse_bool(get("SPLINK_ENABLED") or "true", "SPLINK_ENABLED"),
             matching_service_url=get("MATCHING_ENGINE_URL") or "http://127.0.0.1:8081",
             embedding_model=get("EMBEDDING_MODEL"),
@@ -358,6 +364,15 @@ class Settings:
                 get("ENABLE_DEMO_ROUTES") or "false", "ENABLE_DEMO_ROUTES"
             ),
         )
+
+    @property
+    def effective_proposer_model_id(self) -> str:
+        """Model for high-volume proposing (proposer + candidate judge).
+
+        Falls back to ``muse_model_id`` when ``PROPOSER_LLM_MODEL`` is unset
+        or blank — the single-model default is preserved exactly.
+        """
+        return self.proposer_model_id or self.muse_model_id
 
     @property
     def embedding_configured(self) -> bool:
