@@ -58,7 +58,7 @@
   <div class="flex min-w-0 flex-1 flex-col">
     <header class="w-full py-2 px-margin flex flex-wrap items-center gap-x-space-md gap-y-2 z-30 sticky top-0 bg-surface-panel/95 shadow-sm border-b border-border-subtle backdrop-blur-md">
       <button id="sidebar-toggle" type="button" title="Collapse / expand the left rail" aria-label="Toggle sidebar" class="px-2.5 py-1.5 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted text-text-primary font-code-sm text-code-sm font-semibold">☰</button>
-      <button id="dataset-pill" type="button" title="Open the Live Event Lab to inspect or send events" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-muted border border-border-strong hover:border-primary/60 text-text-body font-code-sm text-code-sm whitespace-nowrap">
+      <button id="dataset-pill" type="button" title="Select a built-in dataset or upload a file to run batch cleansing" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-muted border border-border-strong hover:border-primary/60 text-text-body font-code-sm text-code-sm whitespace-nowrap">
         <span class="font-medium text-text-primary">Dataset:</span>
         <span id="dataset-name" class="font-medium text-text-primary">—</span>
         <span class="text-text-muted">(<span id="dataset-shards" class="tabular-nums">—</span> shards)</span>
@@ -416,6 +416,37 @@
     </main>
   </div>
 </div>
+
+<!-- ======================= DATASET & BATCH BUILD MODAL ======================= -->
+<dialog id="source-modal" aria-labelledby="dataset-modal-title" class="w-[min(44rem,calc(100vw-2rem))] rounded-xl border border-border-subtle bg-surface-panel p-0 shadow-xl backdrop:bg-black/40">
+  <div class="p-space-lg flex flex-col gap-space-md max-h-[calc(100vh-4rem)] overflow-y-auto">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <h2 id="dataset-modal-title" class="font-headline-sm text-headline-sm font-bold text-text-primary">Dataset &amp; Batch Build</h2>
+        <p class="font-body-sm text-body-sm text-text-muted mt-0.5">Pick a bundled dataset or upload JSON/CSV fragments, then run the full batch cleansing pipeline (`POST /build`). Nothing publishes without derivation.</p>
+      </div>
+      <button id="dataset-modal-close" type="button" aria-label="Close dataset modal" class="px-2.5 py-1.5 rounded-full bg-surface-panel border border-border-strong hover:bg-surface-muted font-code-sm text-code-sm font-semibold shrink-0">✕</button>
+    </div>
+    <div>
+      <p class="font-label-lg text-label-lg font-semibold text-text-primary mb-2">Built-in datasets</p>
+      <div id="dataset-catalog-list" class="flex flex-col gap-2 max-h-56 overflow-y-auto">
+        <div class="skeleton h-14 w-full"></div>
+        <div class="skeleton h-14 w-full"></div>
+      </div>
+    </div>
+    <div>
+      <label for="dataset-upload-input" class="font-label-lg text-label-lg font-semibold text-text-primary">Upload fragments file</label>
+      <input id="dataset-upload-input" type="file" accept=".json,.csv" class="mt-1 block w-full font-code-sm text-code-sm text-text-body file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border file:border-border-strong file:bg-surface-panel file:font-code-sm file:font-semibold hover:file:bg-surface-muted"/>
+      <p class="font-caption-micro text-caption-micro text-text-muted mt-1">JSON fragments or `attribute,value` CSV via `POST /upload` — grouped into documents by (source, source_id).</p>
+    </div>
+    <p id="dataset-selected-info" class="font-body-sm text-body-sm text-text-body">No dataset selected.</p>
+    <p id="dataset-modal-status" role="status" class="font-caption-micro text-caption-micro text-text-muted">Select a dataset or upload a file to begin.</p>
+    <div class="flex flex-wrap gap-2 justify-end">
+      <button id="dataset-modal-done" type="button" class="px-3 py-2 rounded-lg bg-surface-panel border border-border-strong font-code-sm text-code-sm font-semibold hover:bg-surface-muted">Done</button>
+      <button id="dataset-run-build" type="button" class="px-4 py-2 rounded-lg bg-primary text-on-primary font-label-lg text-label-lg font-semibold hover:bg-primary-container disabled:opacity-50">Run Batch Build</button>
+    </div>
+  </div>
+</dialog>
 
 <!-- ======================= PROOF & TIME-TRAVEL DRAWER ======================= -->
 <aside id="proof-drawer" class="hidden fixed inset-y-0 right-0 z-40 w-full max-w-xl bg-surface-panel border-l border-border-subtle shadow-xl flex-col" role="dialog" aria-modal="true" aria-labelledby="proof-title">

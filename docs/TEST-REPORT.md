@@ -111,7 +111,7 @@ Per file:
 | `test_engine_router.py` | 8 | Router is a pure function of shape and identifier coverage; stable across labels; most-demanding entity decides |
 | `test_suggestions.py` | 8 | G4 queue: suggest/canary persist proposals; exactly-once accept/reject; labels never applied to goldens; canary determinism |
 | `test_ai_steward.py` | 8 | Tier-1 AI steward: retail address approval publishes, G1 blocks phone, strict always escalates, suggest records without publishing, reject always escalates, dry-run fact-set parity, overturn breaker persists freeze, two-tier queue migration |
-| `test_ui_wiring.py` | 13 | Studio v0.4.0 shell + ES modules (ids exist, zero hardcoded counts, no `innerHTML`, no secrets in storage), `/js/**`+`tokens.css` MIME serving, `proposer_model` config round-trip, mock/live `/llm/test` probe contracts, Simulator → Proof → Steward → Downstream E2E |
+| `test_ui_wiring.py` | 15 | Studio v0.4.0 shell + ES modules (ids exist, zero hardcoded counts, no `innerHTML`, no secrets in storage), `/js/**`+`tokens.css` MIME serving, `proposer_model` config round-trip, mock/live `/llm/test` probe contracts, Simulator → Proof → Steward → Downstream E2E, v0.4.1 dataset-modal/simulator hotfix + catalog→build E2E |
 | `test_rules_product.py` | 7 | P-01..P-06 product category through the live engine |
 | `test_export.py` | 7 | Export shape, lineage per field, policy/taxonomy versions, verify page |
 | `test_build.py` | 7 | End-to-end `/build`, `/upload`, `/graph`, `/downstream`, Accept |
@@ -462,3 +462,17 @@ Stated here so the passing suite is not read as a broader claim:
   `bash scripts/build_css.sh` rebuilt `web/studio.css` (24,136 bytes);
   ruff/black clean. No Datalog/Splink logic changed; the 99.5%
   `MUSE_AUTO_WITNESS` floor is unchanged.
+
+## Addendum 2026-12-15 — v0.4.1 hotfix (dataset modal + simulator keys)
+
+- `#dataset-pill` opens `#source-modal` again (catalog/upload/`POST /build`
+  via new `web/js/components/dataset_modal.js` + API wrappers) with
+  post-build refresh of KPIs, Explorer rows and the steward badge; the
+  command palette gained the same entry. Simulator presets mint unique
+  per-click `source_id`/`idempotency_key` suffixes and the conflict preset
+  reuses the last clean `entity_id`, so repeated Clean → Send clicks return
+  200 instead of a 409 idempotency collision (backend semantics unchanged).
+- Tests: `test_ui_wiring.py` 13 → 15 (modal wiring + serving, static-key
+  absence, catalog → payload → `/build` E2E). Suite: 507 collected,
+  506 passed (1 pre-existing Olist env failure). `node --check` clean on
+  13 modules; `web/studio.css` rebuilt (25,289 bytes); ruff/black clean.

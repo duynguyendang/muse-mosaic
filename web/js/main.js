@@ -12,6 +12,7 @@ import {
 } from "./core/api.js";
 import { byId } from "./core/dom.js";
 import { closeProofDrawer, initProofDrawer, isProofDrawerOpen, openProofDrawer } from "./components/proof_drawer.js";
+import { initDatasetModal, openDatasetModal } from "./components/dataset_modal.js";
 import { initCommandPalette, registerShortcuts } from "./core/shortcuts.js";
 import { getState, loadUiPrefs, persistUiPrefs, setState } from "./core/state.js";
 import { initExplorerView, renderLedgerRows } from "./views/explorer.js";
@@ -98,12 +99,20 @@ async function bootstrap() {
   document.documentElement.dataset.sidebar = prefs.sidebarCollapsed ? "collapsed" : "expanded";
 
   initProofDrawer();
+  initDatasetModal({
+    onBuildDone: () => {
+      renderOverview();
+      renderSteward();
+      renderLedgerRows();
+    },
+  });
   initCommandPalette({
     items: () => [
       ...VIEWS.map((view) => ({
         label: `Go to ${VIEW_LABELS[view]}`,
         run: () => switchView(view),
       })),
+      { label: "Open Dataset & Batch Build", run: () => openDatasetModal() },
       { label: "Run clean preset in Live Event Lab", run: () => { switchView("simulator"); runPreset("clean").catch(() => {}); } },
       { label: "Refresh steward queue", run: () => refreshLight().catch(() => {}) },
       { label: "Test the model wire", run: () => { switchView("policy-models"); const b = byId("llm-test-wire"); if (b) b.click(); } },
@@ -138,7 +147,7 @@ async function bootstrap() {
     sidebarToggle.addEventListener("click", () => applySidebar(!getState().sidebarCollapsed));
   }
   const datasetPill = byId("dataset-pill");
-  if (datasetPill) datasetPill.addEventListener("click", () => switchView("simulator"));
+  if (datasetPill) datasetPill.addEventListener("click", openDatasetModal);
   const routerPill = byId("model-router-pill");
   if (routerPill) routerPill.addEventListener("click", () => switchView("policy-models"));
 

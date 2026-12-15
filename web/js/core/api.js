@@ -126,6 +126,22 @@ export function fetchEntities() {
   return apiFetch("/entities");
 }
 
+export function fetchDatasetCatalog() {
+  return apiFetch("/datasets/catalog");
+}
+
+export function fetchDatasetPayload(datasetId) {
+  return apiFetch(`/datasets/${encodeURIComponent(datasetId)}`);
+}
+
+export function uploadDatasetFile(formData) {
+  return apiFetch("/upload", { method: "POST", body: formData });
+}
+
+export function runBatchBuild(payload) {
+  return apiFetch("/build", postJson(payload));
+}
+
 export function fetchStewardPending(query) {
   return apiFetch(`/steward/pending${query ? `?${query}` : ""}`);
 }

@@ -29,9 +29,13 @@ breaker, G5 induction + shadow replay + promote, incremental matching, MCP
 gate, two-tier UI). Pre-release hardening (2026-12-10): MCP path-traversal +
 fail-closed upstream handling, AI reject always escalates (never terminal),
 dry-run fact-set parity with live derive, token-boundary induction matching.
-Full suite: 504 passed of 505 collected; one pre-existing environment failure remains (Olist
+Full suite: 506 passed of 507 collected; one pre-existing environment failure remains (Olist
 raw dataset absent at `/tmp/opencode/olist`).
 Studio v0.4.0 (2026-12-15): `proposer_model` in LLM config + mock-safe
 `POST /api/v1/llm/test`; monolithic `web/studio.js` replaced by ES modules
 under `web/js/` with `web/tokens.css`, command palette, proof drawer and
 visibility-aware polling; `web/studio.css` rebuilt via `scripts/build_css.sh`.
+Hotfix v0.4.1 (2026-12-15): Dataset & Batch Build modal restored on
+`#dataset-pill` (catalog/upload/`POST /build` + refresh); simulator presets
+mint unique per-click idempotency keys and conflict targets the last clean
+entity.

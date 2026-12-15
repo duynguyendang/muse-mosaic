@@ -1,0 +1,96 @@
+{
+  "harness": "scripts/verify_model.py",
+  "date_utc": "20261215T075454Z",
+  "git_sha": "c35df9df2f72325b245169c5b80c3b47f25a7492",
+  "git_dirty": false,
+  "model_id": "muse-ember-1.1",
+  "proposer_model_id": "muse-ember-1.1",
+  "result": "verified",
+  "calls": [
+    {
+      "name": "copilot_in_vocabulary",
+      "instruction": "treat crm as tier 3 and treat marketplace-like as tier 2",
+      "status": "compiled",
+      "proposer": "live",
+      "usage": {
+        "prompt_tokens": 347,
+        "completion_tokens": 443,
+        "total_tokens": 790,
+        "cached_tokens": 0,
+        "reasoning_tokens": 382,
+        "call_id": "chatcmpl-01a278b2-46cb-7674-a860-c249f708ed49",
+        "model": "muse-ember-1.1"
+      },
+      "spec": {
+        "base_profile": "retail_balanced",
+        "source_tiers": {
+          "crm": 3,
+          "marketplace-like": 2
+        },
+        "multivalued_attributes": [],
+        "unsupported": null
+      },
+      "diff": [
+        "-source_tier(\"crm\", 1).",
+        "+source_tier(\"crm\", 3).",
+        "-source_tier(\"marketplace-like\", 1).",
+        "+source_tier(\"marketplace-like\", 2)."
+      ],
+      "checks": {
+        "engine_available": true,
+        "compiles": true,
+        "error": null
+      },
+      "applied": false
+    },
+    {
+      "name": "copilot_out_of_vocabulary",
+      "instruction": "expire every fact 24 hours after it arrives",
+      "status": "unsupported",
+      "proposer": "live",
+      "message": "Expiring facts after 24 hours requires time-window logic not expressible as source tiers or multivalued attributes.",
+      "usage": {
+        "prompt_tokens": 341,
+        "completion_tokens": 512,
+        "total_tokens": 853,
+        "cached_tokens": 244,
+        "reasoning_tokens": 452,
+        "call_id": "chatcmpl-01a278b2-5a59-7399-818f-41f7dbbe7bc4",
+        "model": "muse-ember-1.1"
+      },
+      "applied": false
+    },
+    {
+      "name": "escalation_adjudication",
+      "status": "adjudicated",
+      "model": "muse-ember-1.1",
+      "usage": {
+        "prompt_tokens": 290,
+        "completion_tokens": 999,
+        "total_tokens": 1289,
+        "cached_tokens": 0,
+        "reasoning_tokens": 843,
+        "call_id": "chatcmpl-01a278b2-7704-77b6-9565-6718796b4a81",
+        "model": "muse-ember-1.1"
+      },
+      "note": "Escalated conflict for phone for user/VERIFY-1; do not publish or use either disputed candidate pending steward decision per fallback.",
+      "stronger_side": "The sap-like candidate has stronger evidence on the current record: authority_rank 1 and verified=true, versus the ticket candidate at authority_rank 3 and verified=false. This is an evidence assessment, not a final decision.",
+      "missing_evidence": "No timestamps or recency, detailed provenance for either source, independent confirmation from the user, or explanation for the discrepancy is provided.",
+      "check_first": "Steward should first check the sap-like source's verification date and provenance, check whether the ticket was a newer correction, and confirm directly with the user via a trusted channel."
+    },
+    {
+      "name": "wire_angle_bracket_roundtrip",
+      "status": "ok",
+      "model": "muse-ember-1.1",
+      "usage": {
+        "prompt_tokens": 72,
+        "completion_tokens": 220,
+        "total_tokens": 292,
+        "cached_tokens": 0,
+        "reasoning_tokens": 199,
+        "call_id": "chatcmpl-01a278b2-7f50-7751-ae03-16755e9152b9",
+        "model": "muse-ember-1.1"
+      }
+    }
+  ]
+}
