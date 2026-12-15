@@ -4,6 +4,23 @@ All notable changes to Muse Mosaic are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-15
+
+### Added
+
+- **Optional `PROPOSER_LLM_MODEL` override**: high-volume proposer/candidate
+  judging can run on a second model (e.g. `muse-ember-1.1`) while governance
+  hooks keep using `LLM_MODEL`. Unset/blank preserves exact single-model
+  behavior. `meta_client` retries once on HTTP 400 by stripping unsupported
+  `reasoning_effort`/`prompt_cache_key` (strict schema never relaxed), and
+  `verify_model.py` gained a fourth angle-bracket wire check.
+- Live Ember verification is **pending valid endpoint credentials**: the
+  2026-12-15 probe against the configured Meta endpoint returned HTTP 401
+  `invalid_api_key` on every variant (recorded in
+  `docs/runs/20261215T050323Z-model-d778eb896bd0.json`); no live benchmark
+  numbers are claimed. The 99.5% auto-witness floor is unchanged.
+
+
 ## [0.3.1] - 2026-12-11
 
 ### Fixed
