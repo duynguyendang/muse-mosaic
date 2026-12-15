@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 
 import policy_copilot
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from policy_controller import controller, resolve_profile
 from policy_profiles import default_profile_id, load_profiles
 from pydantic import BaseModel, Field
@@ -349,10 +350,19 @@ def _mask_key(key: str) -> str:
 
 def _llm_config_payload(settings: Any) -> dict[str, Any]:
     key = getattr(settings, "meta_model_api_key", "") or ""
+    model = getattr(settings, "muse_model_id", "") or ""
+    proposer_override = getattr(settings, "proposer_model_id", "") or ""
+    effective_proposer = (
+        getattr(settings, "effective_proposer_model_id", None) or proposer_override or model
+    )
     return {
         "mock_mode": bool(getattr(settings, "use_mock_muse", True)),
         "base_url": getattr(settings, "meta_model_api_base_url", "") or "",
-        "model": getattr(settings, "muse_model_id", "") or "",
+        "model": model,
+        # Effective proposer model (override or LLM_MODEL fallback) plus the
+        # raw override so the Model Router card can show both honestly.
+        "proposer_model": effective_proposer,
+        "proposer_model_override": proposer_override,
         "has_api_key": bool(key),
         "api_key_masked": _mask_key(key),
     }
@@ -363,6 +373,9 @@ class LlmConfigRequest(BaseModel):
     api_key: str | None = Field(default=None)
     base_url: str = Field(default="")
     model: str = Field(default="")
+    # Optional high-volume proposer override. None preserves the current
+    # override; "" clears it so the proposer falls back to LLM_MODEL.
+    proposer_model: str | None = Field(default=None)
 
 
 @router.get("/api/v1/llm/config")
@@ -376,7 +389,10 @@ def update_llm_config(body: LlmConfigRequest, request: Request) -> dict[str, Any
     """Update the runtime LLM provider (API key, base URL, model, mock mode)."""
     current = request.app.state.settings
     base_url = body.base_url.strip() or current.meta_model_api_base_url
-    model = body.model.strip()
+    model = body.model.strip() or current.muse_model_id
+    proposer_model_id = (
+        current.proposer_model_id if body.proposer_model is None else body.proposer_model.strip()
+    )
     api_key = current.meta_model_api_key if body.api_key is None else body.api_key.strip()
     if body.api_key == "" and current.meta_model_api_key:
         # Empty input in UI preserves existing key unless switching to mock or explicitly clearing
@@ -411,6 +427,69 @@ def update_llm_config(body: LlmConfigRequest, request: Request) -> dict[str, Any
         meta_model_api_key=api_key,
         meta_model_api_base_url=base_url,
         muse_model_id=model,
+        proposer_model_id=proposer_model_id,
     )
     request.app.state.settings = updated
     return _llm_config_payload(updated)
+
+
+@router.post("/api/v1/llm/test")
+async def test_llm_config(request: Request) -> Any:
+    """Bounded wire-compatibility probe against the effective proposer model.
+
+    Sends one strict ``json_schema`` call whose value contains ``<``/``>`` so
+    the Studio's Test Wire readout proves the endpoint round-trips angle
+    brackets untruncated. Mock mode is deterministic and offline; live
+    transport/config failures fail closed with a structured 502 payload.
+    """
+    settings = request.app.state.settings
+    model = settings.effective_proposer_model_id or settings.muse_model_id
+    started = time.perf_counter()
+    if settings.use_mock_muse:
+        return {
+            "status": "mock",
+            "ok": True,
+            "model": model,
+            "parsed": {"name": "Acme <Holdings> Corp"},
+            "usage": {"total_tokens": 0},
+            "latency_ms": 0.0,
+        }
+    from config import ConfigurationError
+    from meta_client import MetaCallError, chat_json
+
+    try:
+        parsed, usage = await chat_json(
+            settings,
+            model=model,
+            system="Return the company name verbatim as JSON.",
+            user='Company: "Acme <Holdings> Corp"',
+            schema_name="company_name_echo",
+            schema={
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+                "additionalProperties": False,
+            },
+            reasoning_effort="low",
+            prompt_cache_key="mosaic-llm-test-v1",
+        )
+    except (MetaCallError, ConfigurationError) as exc:
+        return JSONResponse(
+            status_code=502,
+            content={
+                "status": "error",
+                "ok": False,
+                "model": model,
+                "error": str(exc),
+                "kind": getattr(exc, "kind", None),
+                "latency_ms": round((time.perf_counter() - started) * 1000, 3),
+            },
+        )
+    return {
+        "status": "live",
+        "ok": True,
+        "model": model,
+        "parsed": parsed,
+        "usage": usage,
+        "latency_ms": round((time.perf_counter() - started) * 1000, 3),
+    }

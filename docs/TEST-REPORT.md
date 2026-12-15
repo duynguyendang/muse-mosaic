@@ -111,7 +111,7 @@ Per file:
 | `test_engine_router.py` | 8 | Router is a pure function of shape and identifier coverage; stable across labels; most-demanding entity decides |
 | `test_suggestions.py` | 8 | G4 queue: suggest/canary persist proposals; exactly-once accept/reject; labels never applied to goldens; canary determinism |
 | `test_ai_steward.py` | 8 | Tier-1 AI steward: retail address approval publishes, G1 blocks phone, strict always escalates, suggest records without publishing, reject always escalates, dry-run fact-set parity, overturn breaker persists freeze, two-tier queue migration |
-| `test_ui_wiring.py` | 7 | DOM ids referenced by `studio.js` exist in `index.html`; file split guards |
+| `test_ui_wiring.py` | 13 | Studio v0.4.0 shell + ES modules (ids exist, zero hardcoded counts, no `innerHTML`, no secrets in storage), `/js/**`+`tokens.css` MIME serving, `proposer_model` config round-trip, mock/live `/llm/test` probe contracts, Simulator → Proof → Steward → Downstream E2E |
 | `test_rules_product.py` | 7 | P-01..P-06 product category through the live engine |
 | `test_export.py` | 7 | Export shape, lineage per field, policy/taxonomy versions, verify page |
 | `test_build.py` | 7 | End-to-end `/build`, `/upload`, `/graph`, `/downstream`, Accept |
@@ -392,7 +392,7 @@ Stated here so the passing suite is not read as a broader claim:
 - No test calls the Meta API. Live model benchmarks are separate scripts and
   require `META_MODEL_API_KEY` in `.env` (not auto-loaded; export it first).
 
-## Addendum 2026-12-15 — muse-ember-1.1 proposer evaluation (offline part)
+## Addendum 2026-12-15 — muse-ember-1.1 proposer evaluation (config, wire probe & live benchmarks)
 
 - **Config/wiring landed:** optional `PROPOSER_LLM_MODEL`
   (`Settings.proposer_model_id` + `effective_proposer_model_id` falling back
@@ -431,3 +431,34 @@ Stated here so the passing suite is not read as a broader claim:
   (`PROPOSER_LLM_MODEL`); single-model (`LLM_MODEL=muse-ember-1.1`) also
   passes every governance check at a fraction of spark's token cost on the
   calibration arms above.
+
+## Addendum 2026-12-15 — Studio UI/UX v0.4.0 flagship overhaul
+
+- **Backend:** `GET/POST /api/v1/llm/config` now round-trips `proposer_model`
+  (effective proposer + raw override; blank falls back to `LLM_MODEL`, key
+  masked-only), and `POST /api/v1/llm/test` runs the bounded angle-bracket
+  wire probe: deterministic `{status:"mock", ok:true}` offline, structured
+  502 `{status:"error", ok:false}` on live transport/config failure (never a
+  relaxed schema, never a publish). `GET /health` reports the effective
+  proposer model. Static serving covers `/tokens.css` and `/js/**/*.js`
+  (`text/css` / `text/javascript`) with a token-gate exemption scoped to
+  those prefixes (API paths ending in a static suffix still require a token).
+- **Frontend:** monolithic `web/studio.js` (2,430 lines) replaced by native
+  ES modules (`web/js/core|components|views`, `web/js/main.js`), semantic
+  `web/tokens.css` light/dark design system, collapsible left-rail shell
+  (5 views), `Cmd/Ctrl+K` palette, Proof & Time-Travel drawer, pure-SVG
+  cluster/provenance graph, Live Event Lab latency waterfall, steward
+  `J/K/A/R/E` triage with visibility-aware 10 s polling, and XSS-safe DOM
+  rendering throughout (no `innerHTML`, no secrets in browser storage).
+  Initial HTML ships skeletons/`—` only (zero hardcoded demo numbers);
+  carried-over behaviour: unattested-profile OTP/BCBS gating and disjoint
+  certified/held KPI buckets (partial counted as held).
+- **Tests:** `tests/test_ui_wiring.py` 7 → 13 (shell/modules/secrets guards,
+  MIME serving, `proposer_model` + probe success/failure contracts,
+  Simulator → Proof → Steward → Downstream E2E);
+  `test_hardening.py` static-exemption now covers `/js/main.js` + `/tokens.css`.
+  Suite: 505 collected, 504 passed (1 pre-existing Olist raw-dataset env
+  failure, unchanged). `node --check` clean on all 12 modules;
+  `bash scripts/build_css.sh` rebuilt `web/studio.css` (24,136 bytes);
+  ruff/black clean. No Datalog/Splink logic changed; the 99.5%
+  `MUSE_AUTO_WITNESS` floor is unchanged.

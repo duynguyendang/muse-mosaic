@@ -4,6 +4,41 @@ All notable changes to Muse Mosaic are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-15
+
+### Added
+
+- **Studio UI/UX flagship overhaul**: collapsible left-rail shell with 5 views
+  (Command Center, Live Event Lab, Entity Explorer, Steward Workbench,
+  Policy & Models), `Cmd/Ctrl+K` command palette, semantic light/dark design
+  tokens (`web/tokens.css`, persisted), skeleton loading with zero hardcoded
+  demo numbers, toast notifications, an interactive Live Event Lab (3 ingest
+  presets, editable payload, curl/Python snippets, latency waterfall,
+  OTP/Refund/MCP preview cards), a pure-SVG Cluster & Provenance Graph, a
+  Proof & Time-Travel Lineage Drawer (`/explain` + version timeline + raw
+  proof), a master–detail Steward Workbench (`J/K/A/R/E`, AI trace, G1 lock,
+  overturn breaker gauge, G5 shadow-replay diff), and a Policy & Model Router
+  Studio with side-by-side Copilot Datalog diff.
+- **Backend**: `proposer_model` (`PROPOSER_LLM_MODEL`) round-trips through
+  `GET/POST /api/v1/llm/config` (masked key only; blank = `LLM_MODEL`
+  fallback), plus `POST /api/v1/llm/test` — a bounded strict-schema
+  angle-bracket wire probe that is deterministic in mock mode and fails
+  closed with a structured 502 live. `/health` reports the effective
+  proposer model; `/tokens.css` and `/js/**` serve with correct MIME types
+  under the token gate's scoped static exemption.
+
+### Changed
+
+- `web/studio.js` (2,430-line monolith) removed; the cockpit is native ES
+  modules under `web/js/` (`core/`, `components/`, `views/`, `main.js`) with
+  XSS-safe DOM rendering, visibility-aware 10 s polling, and Tailwind content
+  globs covering `web/js/**` (`web/studio.css` rebuilt, 24,136 bytes).
+  Browser storage holds only benign UI prefs (theme/sidebar/active view).
+- `tests/test_ui_wiring.py` expanded 7 → 13 and `test_hardening.py` static
+  exemption retargeted to `/js/main.js` + `/tokens.css`. Suite: 504 passed /
+  505 collected (1 pre-existing Olist env failure). No Datalog/Splink logic
+  changed; the 99.5% auto-witness floor is unchanged.
+
 ## [0.3.3] - 2026-12-15
 
 ### Added

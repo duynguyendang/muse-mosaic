@@ -1,141 +1,94 @@
-# web/ — Muse Mosaic cockpit (single screen)
+# web/ — Muse Mosaic Studio (v0.4.0)
 
-Static: `index.html` + `studio.js` + prebuilt `studio.css` (rebuild with `scripts/build_css.sh` after changing markup/classes). Screen source of truth:
-`docs/internal/screen/` (`DESIGN.md` tokens, `code.html` reference markup,
-`screen.png` target render). The screen is an executive cockpit over the
-mosaic-api ledger — every number is read live, never derived in the browser.
+Zero-build flagship cockpit: static HTML + semantic design tokens
+(`tokens.css`) + precompiled Tailwind (`studio.css`, rebuild with
+`bash scripts/build_css.sh`) + native ES modules under `js/`. No bundler, no
+runtime CDN, no chart/graph libraries. The screen is an observability surface
+over the mosaic-api ledger — every number is read live, never derived in the
+browser, and the initial markup contains only skeletons/`—` (zero hardcoded
+demo counts).
 
-| Zone | Source of truth |
+## Views
+
+| View (left rail) | Module | Live endpoints |
+|---|---|---|
+| Command Center | `js/views/overview.js` | `GET /datasets/summary`, `/health`, `/jobs`, `/steward/pending`; dispatch deck via `GET /downstream/{agent}` + `GET /export/{type}` |
+| Live Event Lab | `js/views/simulator.js` | `POST /ingest/event` (3 presets + editable payload, curl/Python snippets, latency waterfall), then OTP/Refund/MCP preview reads |
+| Entity Explorer | `js/views/explorer.js` | `GET /golden/{type}/{id}`, `.../history`, `GET /graph/{type}/{id}` |
+| Steward Workbench | `js/views/steward.js` | `GET /steward/pending` (+`?status=ai_resolved&tier=ai`), approve/reject/split, `GET /api/v1/autonomy/status`, `GET /api/v1/induction/drafts`, promote |
+| Policy & Models | `js/views/policy_models.js` | `POST /api/v1/pipeline/copilot/draft`, `POST /api/v1/pipeline/apply-policy`, `GET/POST /api/v1/llm/config`, `POST /api/v1/llm/test` |
+
+Cross-cutting components: the pure-SVG Cluster & Provenance Graph
+(`js/components/cluster_graph.js`, fed by `GET /graph/...`) and the slide-over
+Proof & Time-Travel Lineage Drawer (`js/components/proof_drawer.js`, fed by
+`GET /explain/{decision_id}` + golden history: side-by-side conflicting
+sources, winning rule verdict, version timeline, Graph and Raw Proof tabs),
+opened from Explorer, the Event Lab result, and the Steward Workbench.
+
+## Module map
+
+| Path | Responsibility |
 |---|---|
-| Header dataset pill / nav counts | `GET /datasets/summary`, `GET /datasets/kaggle` (document count) |
-| Autonomy pill + steward KPIs | `GET /steward/pending` |
-| Certified goldens / zero-touch | `GET /datasets/summary` (`clean_records`, `clean_pct`) |
-| Rule R2 quarantine / disputes | `GET /datasets/summary` (`needs_review`) |
-| Fixpoint convergence + run ID | latest `GET /jobs` (`created_at` → `updated_at`, `job_id`) |
-| Stage 01 source rows | `/datasets/kaggle` documents grouped by `source` |
-| Stage 03 rule rows | rules R1/L1 static copy; R2 count from `needs_review` |
-| Diagnostics bar | `GET /health`, latest job |
-| Dispatch deck | `/datasets/summary`, `GET /downstream/{agent}`, `GET /export/{type}` |
-| Policy Copilot (header CTA) | `POST /api/v1/pipeline/copilot/draft` (draft only; nothing is applied) |
-| Dataset pill (header) | Opens the dataset modal: `GET /datasets/catalog`, `GET /datasets/{id}`, `POST /upload` (JSON/CSV fragments) or native `{documents:[...]}` JSON; selection is session-only |
-| Expected output | Draft 2020-12 JSON Schema, saved to `localStorage`, sent as `expected_structure` on `POST /jobs` |
-| Deck: BCBS 239 card → Audit Manifest | composed health/summary/steward/jobs manifest |
-| Deck: Feature Store card → Export Goldens | `GET /export/{user,product}?format=json&scope=published` |
+| `js/main.js` | Entry point: theme/sidebar prefs, left-rail router, palette, drawer, view init, hydration, polling |
+| `js/core/api.js` | Timed fetch client (`apiFetch`, latency + structured errors), honours `window.MOSAIC_API_BASE` |
+| `js/core/state.js` | Reactive store; the ONLY `localStorage` writer (theme, sidebarCollapsed, activeView) |
+| `js/core/dom.js` | XSS-safe `h()`/`svgEl()` builders (`textContent` only), toasts, skeletons, downloads |
+| `js/core/shortcuts.js` | `Cmd/Ctrl+K` command palette, `Escape` layering, steward keys |
+| `js/components/cluster_graph.js` | Pure-SVG radial graph: source/value/entity/golden nodes, labeled Splink/Ember/Datalog edges, click-to-inspect |
+| `js/components/proof_drawer.js` | Proof drawer (summary timeline + conflicts, graph tab, raw JSON tab) |
+| `js/views/*.js` | One module per view (see table above) |
 
-## Selecting or uploading another source
+## Design system & accessibility
 
-The dataset pill in the header is the single entry point: clicking it opens the
-dataset modal, where you can **view** the active dataset, **select** any dataset
-already loaded in this session, or **upload** a new one.
+- `tokens.css` carries semantic light/dark variables (`--bg-canvas`,
+  `--bg-surface`, `--text-primary`, trust states `--status-golden`,
+  `--status-quarantine`, `--status-g1-lock`, `--status-ai`) on
+  `[data-theme="dark"]`; the header toggle persists the choice.
+- Sidebar nav uses `aria-current="page"`; steward/proof tabs use
+  `role="tablist"`/`role="tab"`; the palette and drawer trap/return focus and
+  close on `Escape`.
+- Keyboard: `Cmd/Ctrl+K` palette; in the Steward Workbench `J`/`K` move,
+  `A` approve, `R` reject/overturn, `E` explain. Shortcuts ignore keystrokes
+  typed inside `<input>`, `<textarea>` or `<select>`.
+- Polling is visibility-aware: steward/diagnostics refresh every 10 s only
+  while the tab is visible and no modal/drawer is open.
 
-- **Available datasets** lists every bundled dataset from
-  `GET /datasets/catalog` plus every dataset uploaded in this browser session.
-  Clicking a row makes it active: the header pill, Stage 01 source breakdown,
-  shard count follow it.
+## Safety invariants
 
-  Bundled benchmarks ship in `data/` and are registered in
-  `mosaic-api/routes/reference.py` (`_BUNDLED_DATASETS`):
-
-  | id | dataset | docs | trust policy |
-  |---|---|---|---|
-  | `kaggle` | Kaggle Customer 360 | 2,554 | `data/kaggle/policies/` |
-  | `kaggle-1k` | Kaggle Customer 360 (1k) | 9,426 | `data/kaggle/policies/` |
-  | `olist` | Kaggle Olist E-Commerce | 26 | `data/olist/policies/` |
-
-  A dataset's own policy and expected structure are composed at run time from
-  its `data/<dataset>/` directory; nothing is auto-loaded. The trust-engine
-  discovers staged policies under `data/*/policies/`, so a new dataset needs
-  no engine change.
-- **Fragments**: JSON (one fragment, an array, or `{"fragments":[...]}`) or a
-  columnar `attribute,value` CSV → `POST /upload`, then grouped into source
-  documents by `(source, source_id)`.
-- **Native documents**: `{"documents":[...]}` in the exact `POST /jobs`
-  contract → used as-is (validated client-side, then by the API on enqueue).
-- **Use this dataset** adds the parsed file to the list and activates it.
-  Uploads are session-only and never publish anything by themselves.
-
-The modal also defines the **expected output**: a Draft 2020-12 JSON Schema
-sent as `expected_structure` with the job. It is remembered across reloads
-(`mosaic.expected-output-v1`) and shown as `CUSTOM EXPECTED OUTPUT · <type>`
-in the diagnostics bar. The editor's *Load default schema* text follows the
-active dataset (`olist` requires `customer_unique_id`, not the Kaggle `email`
-shape) and never overwrites a saved custom schema. When disabled, mosaic-api
-applies its own default for the dataset — `data/mock/templates/` normally, or
-the dataset's `data/<dataset>/templates/` when it ships one. A golden that
-fails the schema is escalated by the publisher, never published.
+- Dynamic UI is built with DOM helpers only — backend strings (ids, values,
+  rationales, clauses) go through `textContent`, never markup parsing.
+- Browser storage holds benign UI prefs only (theme, sidebar, active view).
+  The LLM API key is never persisted by the page; `GET /api/v1/llm/config`
+  returns a masked status and the key field is write-only.
+- Empty/unreachable ledger renders skeletons and `—`, never fabricated
+  numbers; the diagnostics strip says `LIVE · EMPTY LEDGER` / `API UNREACHABLE`.
+- The dispatch deck still gates OTP/BCBS under unattested profiles
+  (Analytical Mesh): multi-valued output must never read as a single attested
+  value or a certified dossier.
 
 ## Policy profiles (Stage 03 + 04 hot-swap)
 
-The header's policy selector switches which Datalog rules the pipeline runs.
-Switching re-executes **only Stage 03 (Manglekit Datalog) and Stage 04
-(monotonic fixpoint)** over clusters cached from Stage 02 — Stage 01 intake and
-Stage 02 Splink partitioning are never repeated.
+The header selector switches Datalog profiles re-evaluating only derivation
+over cached Stage 02 clusters (`POST /api/v1/pipeline/apply-policy`): first
+switch precomputes all profiles server-side, later switches are lookups.
+Policy Copilot (`POST /api/v1/pipeline/copilot/draft`) only drafts into the
+closed PolicySpec vocabulary — the side-by-side diff shows the compile
+verdict, and nothing is applied or published by a draft.
 
-| profile | label | behaviour |
-|---|---|---|
-| `strict_bcbs239` | Strict BCBS 239 (Zero Tolerance) | Any winner disagreement quarantines (C1). The pre-feature baseline: 244/247 quarantined on this dataset. |
-| `retail_balanced` | Enterprise Commercial (Retail Balanced) | Source hierarchy (ERP 3 > order/OTP 2 > CRM 1) + freshness. Only **cross-system** disputes quarantine; in-feed duplicates collapse. `order_id` is `multivalued`, so a repeatable business key is never uniqueness-constrained. → 4 quarantined, 15 stewards. |
-| `analytical_mesh` | Analytical Mesh (Multi-Valued) | Every distinct observed value publishes. No `esc`/`den` rules exist in the file, so zero-quarantine is guaranteed **by construction**. → 0 quarantined, 247 published. |
+## Model Router
 
-Profiles are data, not code: each is a `.json` + `.mg` pair under
-`data/<profile>/policies/{user,product}/`, a layout the trust-engine already
-discovers for staged policies. Adding a fourth is a file drop.
-
-Endpoints (all preview-only — **nothing here writes to the ledger**; only
-`POST /build` and `POST /jobs` publish):
-
-| endpoint | purpose |
-|---|---|
-| `GET /api/v1/pipeline/policies` | Profiles, rule codes, Horn clauses, compile status |
-| `POST /api/v1/pipeline/apply-policy` | `{policy_id}` → metrics + `policy_hash` + attestation root |
-| `GET /api/v1/pipeline/state` | Stage 02 cache / precompute status |
-
-`GET /export/{type}` includes `policy_id`, `policy_hash`, `policy_rules` and
-`merkle_root` in `export_metadata`, so a manifest names the rules that
-produced it.
-
-### Latency
-
-Measured, not assumed:
-
-* `mkit eval` floors at **20.26 ms** per invocation (spawn + parse + teardown)
-  and scales **quadratically** with facts (100 → 50 ms, 1000 → 2192 ms), so
-  batching all clusters into one call is slower, not faster (it timed out past
-  120 s).
-* The Datalog solver is manglekit's `internal/engine`, unimportable from Go's
-  `internal/` rule, and `mkit serve` is an agent-governance API rather than an
-  eval endpoint — so the engine cannot be embedded to skip the spawn.
-
-Per-cluster subprocess cost is therefore irreducible, and the spec's
-"re-evaluate in ≤ 15 ms" cannot be met by re-executing 247 clusters. The
-design that meets the *user-visible* goal is **precompute once, switch by
-lookup**: the first switch for a cluster set evaluates all three profiles
-(~55–65 s); every switch after that is a cache read reporting
-`execution_latency_ms ≈ 0.001` (HTTP wall ~25 ms). Both numbers are in the
-response so the distinction is visible rather than implied.
-
-Attestation: `MerkleRoot = SHA256(GoldenFactsRoot ‖ ClusterGraphRoot ‖ PolicyHash)`
-— folding the policy hash in means editing one Horn clause changes the root
-even when no fact changes. The API and trust-engine compute this hash
-independently (Python `hashlib` / Go `crypto/sha256`) and agree on all three
-profiles.
-
-## Demo fallback (explicit, never silent)
-
-If the ledger is empty (`total_records == 0`) or mosaic-api is unreachable,
-the screen renders the design's demo snapshot (`2,554 / 170 / 163 / 7 / …`)
-and labels it:
-
-- diagnostics bar: `LIVE API · DEMO SNAPSHOT` or `API UNREACHABLE · DEMO`
-- autonomy pill: `API UNREACHABLE · showing demo snapshot`
-- dispatch socket + footer verification flip to warning/error colours
-
-Live ledger values replace the demo numbers as soon as data exists; no value
-is ever a fabricated derivation.
+`LLM_MODEL` (governance: Copilot, AI Steward, G5, adjudication) and the
+optional `PROPOSER_LLM_MODEL` override (high-volume proposer/judge only;
+blank = follows `LLM_MODEL`) are edited in Policy & Models. `POST
+/api/v1/llm/test` runs a bounded strict-`json_schema` wire probe
+(`"Acme <Holdings> Corp"`) against the effective proposer model — mock mode
+is deterministic/offline, live failures return a structured 502. The Meta
+preset sets base URL `https://api.meta.ai/v1`.
 
 ## Local / demo
 
-mosaic-api serves this folder at `/`:
+mosaic-api serves this folder at `/` (including `/tokens.css` and
+`/js/**/*.js`):
 
 ```bash
 cd mosaic-api
@@ -143,23 +96,15 @@ USE_MOCK_MUSE=true uvicorn main:app --reload
 # open http://127.0.0.1:8000
 ```
 
-## Separate frontend deploy
-
-Upload this folder (all files, same directory) to any static host. Point it at
-the API by declaring the base URL before `studio.js`:
+Separate-host deploy: serve this folder at a domain root and declare the API
+base before the module entry (classic script runs first):
 
 ```html
 <script>window.MOSAIC_API_BASE = "https://api.example.com"</script>
-<script src="./studio.js"></script>
+<script type="module" src="/js/main.js"></script>
 ```
 
-Same-origin default keeps local/demo working. The API host must allow the
-frontend origin (CORS) — configure that on the API side.
-
-## Stack note
-
-Per `docs/internal/screen/`, the screen follows the mockup: Tailwind is
-prebuilt into `studio.css` (tokens in `tailwind.config.js`), while Google Fonts
-(Inter, JetBrains Mono) and Material Symbols still load from the network, so
-icons fall back to their text names offline. Vendor those fonts if the demo must
-survive a network loss.
+Rebuild CSS after any markup/class change: `bash scripts/build_css.sh`.
+Guard rails: `for f in web/js/*.js web/js/*/*.js; do node --check "$f"; done`
+and `pytest tests/test_ui_wiring.py -q` (structural wiring, module serving,
+LLM-config/probe contracts, Simulator → Steward → Downstream E2E).
