@@ -23,6 +23,11 @@ Operational boundaries and rules for AI agents working in this repository.
 - **Format check:** `python3 -m black --check mosaic-api matching-engine mcp-server scripts examples tests shared`
 - **Trust engine:** `cd trust-engine && go vet ./... && go test -count=1 ./...`
 
+## Release Gate (user testing first)
+
+- After implementing and verifying a change, commit/push it on `dev` and stop — do **not** merge to `main`, create a tag, or publish a GitHub Release.
+- Wait for the user to test locally and explicitly approve the release. Only then merge `dev` → `main`, tag, and release.
+
 ## Harness Paths
 
 Harness configurations and tools live under `.agents/`:
