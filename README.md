@@ -93,8 +93,11 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r mosaic-api/requirements-dev.txt
 
 # 2. Terminal 1: Trust Engine (Go, in-process Manglekit)
+# Compose repo defaults + staged profile overlays (retail/strict product
+# policies live under data/<profile>/policies, not trust-engine/policies):
+bash scripts/compose_policies.sh /tmp/muse-mosaic-policies
 cd trust-engine
-POLICY_DIR=./policies TAXONOMY_DIR=../data/mock/taxonomy go run .
+POLICY_DIR=/tmp/muse-mosaic-policies TAXONOMY_DIR=../data/mock/taxonomy go run .
 
 # 3. Terminal 2: Splink Matching Engine
 cd matching-engine && uvicorn main:app --port 8081
@@ -120,7 +123,7 @@ trust-engine. Try it end-to-end with the runnable examples in
 
 ## Key Verified Benchmarks
 
-Comprehensive verified benchmark results across 507 automated tests:
+Comprehensive verified benchmark results across 509 automated tests:
 
 | Headline result | Measured |
 | --- | --- |

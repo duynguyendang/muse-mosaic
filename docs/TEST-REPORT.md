@@ -107,11 +107,11 @@ Per file:
 | `test_onboarding_review.py` | 9 | Pending bundle refused by both loaders; accept binds reviewer to the review digest; tamper and re-approval refused; CLI `--accept`/`--show-review` covered |
 | `test_splink.py` | 8 | S-01..S-04: hidden chain found, trap separate, malformed response fails closed |
 | `test_flows.py` | 8 | Demo flows A/B/C: authority beats recency, hidden chain, fail closed |
-| `test_reference.py` | 8 | Read-only reference endpoints and demo kill switch |
+| `test_reference.py` | 9 | Read-only reference endpoints and demo kill switch; batched dataset-summary aggregation shape |
 | `test_engine_router.py` | 8 | Router is a pure function of shape and identifier coverage; stable across labels; most-demanding entity decides |
 | `test_suggestions.py` | 8 | G4 queue: suggest/canary persist proposals; exactly-once accept/reject; labels never applied to goldens; canary determinism |
 | `test_ai_steward.py` | 8 | Tier-1 AI steward: retail address approval publishes, G1 blocks phone, strict always escalates, suggest records without publishing, reject always escalates, dry-run fact-set parity, overturn breaker persists freeze, two-tier queue migration |
-| `test_ui_wiring.py` | 15 | Studio v0.4.0 shell + ES modules (ids exist, zero hardcoded counts, no `innerHTML`, no secrets in storage), `/js/**`+`tokens.css` MIME serving, `proposer_model` config round-trip, mock/live `/llm/test` probe contracts, Simulator → Proof → Steward → Downstream E2E, v0.4.1 dataset-modal/simulator hotfix + catalog→build E2E |
+| `test_ui_wiring.py` | 16 | Studio v0.4.0 shell + ES modules (ids exist, zero hardcoded counts, no `innerHTML`, no secrets in storage), `/js/**`+`tokens.css` MIME serving, `proposer_model` config round-trip, mock/live `/llm/test` probe contracts, Simulator → Proof → Steward → Downstream E2E, v0.4.1 dataset-modal/simulator hotfix + catalog→build E2E, v0.4.2 lazy policy-preview guard |
 | `test_rules_product.py` | 7 | P-01..P-06 product category through the live engine |
 | `test_export.py` | 7 | Export shape, lineage per field, policy/taxonomy versions, verify page |
 | `test_build.py` | 7 | End-to-end `/build`, `/upload`, `/graph`, `/downstream`, Accept |
@@ -476,3 +476,18 @@ Stated here so the passing suite is not read as a broader claim:
   absence, catalog → payload → `/build` E2E). Suite: 507 collected,
   506 passed (1 pre-existing Olist env failure). `node --check` clean on
   13 modules; `web/studio.css` rebuilt (25,289 bytes); ruff/black clean.
+
+## Addendum 2026-12-15 — v0.4.2 perf fix (summary batching + lazy preview)
+
+- User-reported local slowness root-caused by measurement: `/datasets/summary`
+  took ~3.1 s (≈3 fresh SQLite connections per entity, each running WAL
+  pragma setup) and boot triggered the cold all-profile policy precompute
+  (502 noise included). Summary now aggregates in 3 scans on 1 connection
+  (identical shape, characterization test) at **0.04–0.08 s** locally; the
+  policy preview loads lazily on first Policy & Models open (boot guard
+  test). Manual local `POLICY_DIR` must compose staged profile overlays
+  (`scripts/compose_policies.sh`) or `/metrics` fails closed on product
+  clusters (`UNKNOWN_POLICY_VERSION`), as reproduced locally.
+- Suite: 509 collected, 508 passed (1 pre-existing Olist env failure);
+  ruff/black clean, `node --check` clean, Go vet/test clean. Released as
+  v0.4.2 after explicit user approval under the new AGENTS.md Release Gate.

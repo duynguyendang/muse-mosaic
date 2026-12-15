@@ -177,10 +177,10 @@ async function bootstrap() {
   renderLedgerRows();
 
   loadModelRouter().catch(() => {});
-  // Policy preview loads after first paint: the cold path precomputes every
-  // profile server-side and must never block the shell.
-  loadPolicyStudio().catch(() => {});
-  policyStudioLoaded = true;
+  // Policy preview is intentionally NOT applied at boot: the cold path
+  // precomputes every profile server-side, which made first paint feel slow
+  // and surfaced 502s before the user asked for a preview. switchView()
+  // loads it lazily on first open of Policy & Models.
 
   startStewardPolling(() => refreshLight());
 }

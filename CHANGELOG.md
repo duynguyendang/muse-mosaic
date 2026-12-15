@@ -4,6 +4,31 @@ All notable changes to Muse Mosaic are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-15
+
+### Fixed
+
+- **Dataset summary latency**: `GET /datasets/summary` aggregated per entity
+  with ~3 fresh SQLite connections per entity (~140 connections and WAL
+  pragma setup per request on the local ledger — measured ~3.1 s). It now
+  scans once on a single connection (entities/facts by rowid, latest golden
+  per entity via window function, pending stewards by deadline) with an
+  identical response shape: measured **0.04–0.08 s** locally.
+- **Policy preview no longer applies at boot**: the Studio stopped
+  triggering the cold all-profile precompute (and its 502 noise) on every
+  page load; the preview loads lazily on first open of Policy & Models.
+  `scripts/compose_policies.sh` builds a correct local trust-engine
+  `POLICY_DIR` (repo defaults + staged profile overlays) so `/metrics`
+  previews over product clusters no longer fail closed with
+  `UNKNOWN_POLICY_VERSION` under manual local runs.
+
+### Changed
+
+- Agent workflow: new Release Gate in `AGENTS.md` — work lands on `dev` and
+  waits for user testing/approval before merge, tag, or release.
+- Tests: +2 (summary aggregation characterization, lazy policy boot guard).
+  Suite: 508 passed / 509 collected (1 pre-existing Olist env failure).
+
 ## [0.4.1] - 2026-12-15
 
 ### Fixed

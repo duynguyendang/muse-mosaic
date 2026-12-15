@@ -29,7 +29,7 @@ breaker, G5 induction + shadow replay + promote, incremental matching, MCP
 gate, two-tier UI). Pre-release hardening (2026-12-10): MCP path-traversal +
 fail-closed upstream handling, AI reject always escalates (never terminal),
 dry-run fact-set parity with live derive, token-boundary induction matching.
-Full suite: 506 passed of 507 collected; one pre-existing environment failure remains (Olist
+Full suite: 508 passed of 509 collected; one pre-existing environment failure remains (Olist
 raw dataset absent at `/tmp/opencode/olist`).
 Studio v0.4.0 (2026-12-15): `proposer_model` in LLM config + mock-safe
 `POST /api/v1/llm/test`; monolithic `web/studio.js` replaced by ES modules
@@ -39,3 +39,7 @@ Hotfix v0.4.1 (2026-12-15): Dataset & Batch Build modal restored on
 `#dataset-pill` (catalog/upload/`POST /build` + refresh); simulator presets
 mint unique per-click idempotency keys and conflict targets the last clean
 entity.
+Perf v0.4.2 (2026-12-15): `/datasets/summary` batched to one connection
+(3.1s → ~0.05s local), policy preview lazy instead of at boot,
+`scripts/compose_policies.sh` for correct local trust-engine POLICY_DIR;
+Release Gate added to AGENTS.md (no merge/tag/release before user test).
