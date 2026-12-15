@@ -45,38 +45,84 @@ def dataset_summary(request: Request) -> dict[str, Any]:
 
     current: Settings = request.app.state.settings
     database_path = current.database_path
-    records: list[dict[str, Any]] = []
-    total_pieces = 0
-    sources: list[str] = []
-    for entity_type, entity_id in ledger.fetch_entities(database_path):
-        facts = ledger.fetch_candidate_facts(database_path, entity_type, entity_id)
-        total_pieces += len(facts)
-        for fact in facts:
-            source = fact.get("source")
+    # Batched single-connection aggregation: the per-entity helper calls each
+    # open a fresh SQLite connection (with WAL pragma setup), which dominated
+    # this endpoint's latency (~3s for ~46 entities on a slow filesystem).
+    # Three scans — entities/facts in rowid order, latest golden per entity,
+    # human-actionable stewards by deadline — reproduce the exact same shape.
+    connection = ledger.connect(database_path)
+    try:
+        entities = [
+            (row["entity_type"], row["entity_id"])
+            for row in connection.execute(
+                "SELECT DISTINCT entity_type, entity_id FROM candidate_facts "
+                "ORDER BY entity_type, entity_id"
+            ).fetchall()
+        ]
+        facts_by_entity: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        sources: list[str] = []
+        total_pieces = 0
+        for row in connection.execute(
+            "SELECT entity_type, entity_id, attribute, value, source "
+            "FROM candidate_facts ORDER BY rowid"
+        ):
+            key = (row["entity_type"], row["entity_id"])
+            facts_by_entity.setdefault(key, []).append(
+                {"attribute": row["attribute"], "value": row["value"], "source": row["source"]}
+            )
+            total_pieces += 1
+            source = row["source"]
             if source and source not in sources:
                 sources.append(source)
-        golden = ledger.fetch_latest_golden(database_path, entity_type, entity_id)
-        pending = ledger.fetch_pending_stewards(database_path, entity_type, entity_id)
-        issues = [
-            {
-                "steward_id": item.get("steward_id"),
-                "attribute": item.get("attribute"),
-                "suggested_action": item.get("suggested_action"),
-                "owner": item.get("owner"),
-                "deadline": item.get("deadline"),
-                "fallback": item.get("fallback"),
-                "status": item.get("status"),
-                "decision_id": item.get("decision_id"),
-            }
-            for item in pending
-        ]
+        golden_by_entity: dict[tuple[str, str], dict[str, Any]] = {}
+        for row in connection.execute("""
+            SELECT entity_type, entity_id, golden_id, decision_id,
+                   policy_version, taxonomy_version
+            FROM (
+                SELECT *,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY entity_type, entity_id
+                           ORDER BY version DESC
+                       ) AS rn
+                FROM golden_records
+            )
+            WHERE rn = 1
+            """):
+            golden_by_entity[(row["entity_type"], row["entity_id"])] = dict(row)
+        issues_by_entity: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for row in connection.execute(
+            "SELECT entity_type, entity_id, steward_id, attribute, suggested_action,"
+            " owner, deadline, fallback, status, decision_id"
+            " FROM steward_queue"
+            " WHERE status IN ('pending', 'pending_human') ORDER BY deadline"
+        ):
+            issues_by_entity.setdefault((row["entity_type"], row["entity_id"]), []).append(
+                {
+                    "steward_id": row["steward_id"],
+                    "attribute": row["attribute"],
+                    "suggested_action": row["suggested_action"],
+                    "owner": row["owner"],
+                    "deadline": row["deadline"],
+                    "fallback": row["fallback"],
+                    "status": row["status"],
+                    "decision_id": row["decision_id"],
+                }
+            )
+    finally:
+        connection.close()
+
+    records: list[dict[str, Any]] = []
+    for entity_type, entity_id in entities:
+        facts = facts_by_entity.get((entity_type, entity_id), [])
+        golden = golden_by_entity.get((entity_type, entity_id))
+        issues = issues_by_entity.get((entity_type, entity_id), [])
         records.append(
             {
                 "entity_type": entity_type,
                 "entity_id": entity_id,
                 "display_name": _display_name(facts),
                 "pieces": len(facts),
-                "clean": golden is not None and not pending,
+                "clean": golden is not None and not issues,
                 "golden_id": (golden or {}).get("golden_id"),
                 "decision_id": (golden or {}).get("decision_id"),
                 "policy_version": (golden or {}).get("policy_version"),

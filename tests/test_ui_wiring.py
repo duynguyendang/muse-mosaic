@@ -381,6 +381,14 @@ def test_dataset_modal_and_simulator_hotfix(api_client):
     assert "Date.now()" in simulator
 
 
+def test_policy_preview_not_applied_at_boot():
+    """Boot must not trigger the cold all-profile precompute: the policy
+    preview loads lazily when the Policy & Models view first opens (the
+    topbar selector still applies on explicit change)."""
+    main_js = (WEB_ROOT / "js/main.js").read_text(encoding="utf-8")
+    assert main_js.count("loadPolicyStudio()") == 1, main_js.count("loadPolicyStudio()")
+
+
 def test_dataset_catalog_build_e2e(te_url, matching_engine, tmp_path):
     """Catalog -> payload -> POST /build lands rows in the ledger (offline)."""
     from conftest import make_api_client

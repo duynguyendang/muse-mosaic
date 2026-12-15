@@ -175,3 +175,52 @@ def test_build_response_carries_proposer_bundles(api_client):
     assert isinstance(first.get("trace", []), list)
     assert isinstance(first.get("subagent_trace", []), list)
     assert isinstance(first.get("links", []), list)
+
+
+def test_dataset_summary_aggregates_clean_and_held(api_client):
+    """Summary shape after the batched rewrite: counts, systems, clean list
+    and needs-review issues all derive from the same ledger rows."""
+    clean = api_client.post(
+        "/ingest/event",
+        json={
+            "entity_type": "user",
+            "entity_id": "P-SUM-1",
+            "source": "sap-like",
+            "source_id": "sum-1",
+            "authority_rank": 1,
+            "event_time": "2026-10-27T09:00:00+07:00",
+            "verified": True,
+            "ttl_seconds": 31536000,
+            "attributes": {"phone": "+84911111111", "email": "sum@example.com"},
+        },
+    )
+    assert clean.status_code == 200, clean.text
+    conflict = api_client.post(
+        "/ingest/event",
+        json={
+            "entity_type": "user",
+            "entity_id": "P-SUM-1",
+            "source": "ticket",
+            "source_id": "sum-2",
+            "authority_rank": 3,
+            "event_time": "2026-10-27T10:00:00+07:00",
+            "verified": False,
+            "ttl_seconds": 31536000,
+            "idempotency_key": "sum-conflict-2",
+            "attributes": {"phone": "+84922222222"},
+        },
+    )
+    assert conflict.status_code == 200, conflict.text
+    assert conflict.json()["verdict"] == "escalated", conflict.json()
+
+    summary = api_client.get("/datasets/summary").json()
+    assert summary["total_records"] == 1
+    assert summary["total_pieces"] >= 3
+    assert set(summary["systems"]) >= {"sap-like", "ticket"}
+    assert summary["clean_records"] == 0
+    assert summary["clean_list"] == []
+    held = summary["needs_review"]
+    assert len(held) == 1
+    assert held[0]["entity_id"] == "P-SUM-1"
+    assert held[0]["clean"] is False
+    assert any(issue["attribute"] == "phone" for issue in held[0]["issues"])
