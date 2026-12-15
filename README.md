@@ -123,7 +123,7 @@ trust-engine. Try it end-to-end with the runnable examples in
 
 ## Key Verified Benchmarks
 
-Comprehensive verified benchmark results across 507 automated tests:
+Comprehensive verified benchmark results across 509 automated tests:
 
 | Headline result | Measured |
 | --- | --- |
