@@ -1,0 +1,52 @@
+pairs=479  same-person=319  different-person=160  (English = real Kaggle customers; Vietnamese = synthetic)
+
+verdicts on the 319 same-person pairs, plain: {('different', 'medium'): 57, ('same', 'high'): 203, ('unsure', 'low'): 59}
+verdicts on the 319 same-person pairs, oracle: {('different', 'medium'): 9, ('same', 'high'): 310}
+verdicts on the 319 same-person pairs, Muse: {('same', 'high'): 283, ('same', 'medium'): 36}
+
+judge                                     merged right  missed  false merges  precision  recall
+plain string rules                                 203     116             3        99%     64%
+oracle rules (knows the nicknames)                 310       9             0       100%     97%
+Muse muse-ember-1.1                                283      36             0       100%     89%
+Muse@medium+ muse-ember-1.1                        319       0             0       100%    100%
+
+correct decisions by pair kind (right / total):
+kind                                     plain      oracle        MuseMuse@medium+
+household_neg                         59/60       60/60       60/60       60/60   
+initial                                7/60       60/60       46/60       60/60   
+middle_initial                        60/60       60/60       60/60       60/60   
+nickname                               8/19       17/19       17/19       19/19   
+same_name_other_address_neg           60/60       60/60       60/60       60/60   
+surname_first                         60/60       60/60       60/60       60/60   
+vn_allcaps                            19/20       20/20       20/20       20/20   
+vn_dropped_middle                      0/20       20/20       15/20       20/20   
+vn_given_family_middle                16/20       18/20       19/20       20/20   
+vn_given_first                         0/20       19/20        7/20       20/20   
+vn_household_neg                      18/20       20/20       20/20       20/20   
+vn_initials                           15/20       17/20       19/20       20/20   
+vn_no_diacritics                      18/20       19/20       20/20       20/20   
+vn_same_name_other_address_neg        20/20       20/20       20/20       20/20   
+
+plain string rules: first mistakes
+  MISSED       [initial] ['luis perry'] | ['l perry'] | name 0.82 is in the band a threshold cannot decide; a model would read the remaining field
+  MISSED       [vn_allcaps] ['mai thi huong'] | ['mai thi huong'] | name matches but the address does not confirm it
+  MISSED       [vn_given_first] ['lan tran'] | ['tran thi lan'] | name 0.80 is in the band a threshold cannot decide; a model would read the remaining field
+  MISSED       [vn_given_first] ['vo thi yen'] | ['yen vo'] | names are not close enough
+  MISSED       [vn_dropped_middle] ['ngo linh'] | ['ngo thi linh'] | name 0.80 is in the band a threshold cannot decide; a model would read the remaining field
+  MISSED       [initial] ['zachary horn'] | ['z horn'] | names are not close enough
+
+oracle rules (knows the nicknames): first mistakes
+  MISSED       [vn_given_first] ['vo thi yen'] | ['yen vo'] | oracle rules
+  MISSED       [vn_initials] ['huynh n anh'] | ['huynh ngoc anh'] | oracle rules
+  MISSED       [vn_no_diacritics] ['vo thi yen'] | ['vo thi yen'] | oracle rules
+  MISSED       [nickname] ['kathryn fry'] | ['kathy fry'] | oracle rules
+  MISSED       [vn_given_family_middle] ['vo thi yen'] | ['yen vo thi'] | oracle rules
+  MISSED       [vn_initials] ['vo thi yen'] | ['vo t yen'] | oracle rules
+
+Muse muse-ember-1.1: first mistakes
+  MISSED       [initial] ['luis perry'] | ['l perry'] | Last name matches, first initial L is compatible with Luis, and address is identical.
+  MISSED       [vn_given_first] ['lan tran'] | ['tran thi lan'] | Name tokens are compatible subset and addresses match with abbreviations and hcmc/tp hcm v
+  MISSED       [initial] ['zachary horn'] | ['z horn'] | Last name matches, initial Z is compatible with Zachary, and address is identical.
+  MISSED       [vn_dropped_middle] ['le quan'] | ['le minh quan'] | le quan is subset of le minh quan, same address apart from q/quan abbreviation
+  MISSED       [initial] ['samantha rivera'] | ['s rivera'] | Initial S matches Samantha with same surname and address.
+  MISSED       [vn_given_first] ['nam hoang'] | ['hoang van nam'] | Name tokens overlap with added middle name and addresses match.

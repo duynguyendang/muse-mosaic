@@ -412,13 +412,22 @@ Stated here so the passing suite is not read as a broader claim:
   refuses), `test_proposer_real.py` (+1: proposer override routing).
   Suite: 499 collected, 498 passed locally (1 pre-existing Olist raw-dataset
   env failure, unchanged).
-- **Live probe BLOCKED (no verified numbers claimed):** raw and client-level
-  probes against the configured Meta endpoint (`api.meta.ai`) with
-  `muse-ember-1.1` returned HTTP 401 `invalid_api_key` on every variant
-  (low/medium/high reasoning + cache key, and no optional fields), and
-  `scripts/verify_model.py` recorded the same auth failure for all four
-  checks (`docs/runs/20261215T050323Z-model-d778eb896bd0.json`, exit 1).
-  Live governance/calibration benchmarks are therefore **not run**; rerun
-  the probe and `eval_hard_names --judge live` /
-  `eval_calibration --judge live --run-log` once a valid endpoint+key pair
-  is configured. The 99.5% `MUSE_AUTO_WITNESS` floor is unchanged.
+- **Live probe COMPLETED 2026-12-15** (after key update; correct base is
+  `https://api.meta.ai/v1`): raw wire variants all HTTP 200 — `reasoning_effort`
+  low/medium/high + `prompt_cache_key` accepted, `<`/`>` round-trip intact,
+  `chat_json` end-to-end OK (`docs/runs/20261215-ember11-wire-probe.txt`).
+  `verify_model.py` passed all 4 checks (Copilot compiled + out-of-vocab
+  refusal, adjudication, wire round-trip; `docs/runs/20261215T052851Z-model-8d44fb5e6689.json`).
+  `eval_hard_names --judge live`: 283/319 @high and 319/319 @medium+ recovered,
+  0 false merges, 100% precision (`docs/runs/20261215-ember11-hard-names.txt`) —
+  comparable to the spark baseline (279/319 @high, 318/319 @medium).
+  `eval_calibration --judge live --run-log` (exit 1, floor not met — same
+  conclusion as spark): DBLP-ACM high precision **92.1%** / recall 88.2% /
+  F1 90.2% (2,361,512 tokens), Amazon-Google high **43.4%** / 49.7% / 46.3%
+  (2,107,930 tokens), messy-customers 100% via exact-email identity
+  (`docs/runs/20261215T054745Z-calibration-all-live-8d44fb5e6689.json`).
+  `AUTONOMY_MODE=auto` stays refused; the 99.5% witness floor is unchanged.
+  Recommendation: Ember 1.1 is viable as the high-volume proposer
+  (`PROPOSER_LLM_MODEL`); single-model (`LLM_MODEL=muse-ember-1.1`) also
+  passes every governance check at a fraction of spark's token cost on the
+  calibration arms above.

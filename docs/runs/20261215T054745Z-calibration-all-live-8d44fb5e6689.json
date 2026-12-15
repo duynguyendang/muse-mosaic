@@ -1,0 +1,129 @@
+{
+  "harness": "scripts/eval_calibration.py",
+  "date_utc": "20261215T054745Z",
+  "git_sha": "8d44fb5e6689883b7da6818f95ab07abbe33be92",
+  "git_dirty": true,
+  "judge": "live",
+  "floor": 0.995,
+  "max_pairs": 0,
+  "model_id": "muse-ember-1.1",
+  "datasets": [
+    {
+      "dataset": "amazon-google",
+      "entity_type": "product",
+      "documents": 4589,
+      "pairs_positive": 1167,
+      "floor": 0.995,
+      "best_precision": 0.43404522613065327,
+      "judged_total": 17312,
+      "arms": [
+        {
+          "arm": "M Muse (live, min_confidence=high)",
+          "confidence": "high",
+          "precision": 0.43404522613065327,
+          "recall": 0.49712230215827335,
+          "f1": 0.46344735077129445,
+          "clusters": 3526,
+          "impure_clusters": 351,
+          "judged": 8646,
+          "merged": 730,
+          "judge_calls": 434,
+          "cache_hits": 0,
+          "tokens": 2107930
+        },
+        {
+          "arm": "M Muse (live, min_confidence=medium)",
+          "confidence": "medium",
+          "precision": 0.3514869222500896,
+          "recall": 0.7057553956834532,
+          "f1": 0.46926572590289406,
+          "clusters": 3012,
+          "impure_clusters": 509,
+          "judged": 8666,
+          "merged": 1244,
+          "judge_calls": 1,
+          "cache_hits": 8646,
+          "tokens": 4953
+        }
+      ]
+    },
+    {
+      "dataset": "dblp-acm-dirty",
+      "entity_type": "publication",
+      "documents": 4910,
+      "pairs_positive": 2220,
+      "floor": 0.995,
+      "best_precision": 0.9214487300094073,
+      "judged_total": 19680,
+      "arms": [
+        {
+          "arm": "M Muse (live, min_confidence=high)",
+          "confidence": "high",
+          "precision": 0.9214487300094073,
+          "recall": 0.8824324324324324,
+          "f1": 0.9015186378278878,
+          "clusters": 2873,
+          "impure_clusters": 54,
+          "judged": 9820,
+          "merged": 1918,
+          "judge_calls": 493,
+          "cache_hits": 0,
+          "tokens": 2361512
+        },
+        {
+          "arm": "M Muse (live, min_confidence=medium)",
+          "confidence": "medium",
+          "precision": 0.8185913185913186,
+          "recall": 0.9004504504504505,
+          "f1": 0.8575718575718576,
+          "clusters": 2754,
+          "impure_clusters": 100,
+          "judged": 9860,
+          "merged": 2037,
+          "judge_calls": 2,
+          "cache_hits": 9820,
+          "tokens": 9607
+        }
+      ]
+    },
+    {
+      "dataset": "messy-customers",
+      "entity_type": "user",
+      "documents": 10666,
+      "pairs_positive": 666,
+      "floor": 0.995,
+      "best_precision": null,
+      "judged_total": 0,
+      "arms": [
+        {
+          "arm": "M Muse (live, min_confidence=high)",
+          "confidence": "high",
+          "precision": 1.0,
+          "recall": 0.918918918918919,
+          "f1": 0.9577464788732395,
+          "clusters": 10054,
+          "impure_clusters": 0,
+          "judged": 0,
+          "merged": 0,
+          "judge_calls": 0,
+          "cache_hits": 0,
+          "tokens": 0
+        },
+        {
+          "arm": "M Muse (live, min_confidence=medium)",
+          "confidence": "medium",
+          "precision": 1.0,
+          "recall": 0.918918918918919,
+          "f1": 0.9577464788732395,
+          "clusters": 10054,
+          "impure_clusters": 0,
+          "judged": 0,
+          "merged": 0,
+          "judge_calls": 0,
+          "cache_hits": 0,
+          "tokens": 0
+        }
+      ]
+    }
+  ]
+}

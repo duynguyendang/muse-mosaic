@@ -4,6 +4,20 @@ All notable changes to Muse Mosaic are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.3] - 2026-12-15
+
+### Added
+
+- **Live `muse-ember-1.1` verification completed**: wire probe at
+  `https://api.meta.ai/v1` (all `reasoning_effort` variants + prompt cache
+  key accepted, `<`/`>` round-trips intact), `verify_model.py` 4/4 checks,
+  hard-names 283/319 @high and 319/319 @medium+ with 0 false merges, and a
+  full calibration witness run (DBLP-ACM 92.1% precision @high, Amazon-Google
+  43.4% — below the unchanged 99.5% auto floor, so `auto` stays refused).
+  Witness logs under `docs/runs/20261215-ember11-*` and
+  `docs/runs/20261215T054745Z-calibration-all-live-8d44fb5e6689.json`.
+
+
 ## [0.3.2] - 2026-12-15
 
 ### Added
