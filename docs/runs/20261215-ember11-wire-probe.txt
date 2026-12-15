@@ -1,0 +1,23 @@
+muse-ember-1.1 wire-compatibility probe — 2026-12-15 (local, Meta Model API)
+
+Endpoint that works for this client: https://api.meta.ai/v1/chat/completions
+(LLM_BASE_URL=https://api.meta.ai/v1). The /v1/responses base variants 404.
+First attempt with the previous key returned HTTP 401 invalid_api_key on
+every variant at both bases; after the key update all variants below pass.
+
+RAW low+cachekey:    HTTP 200 (1432 ms) content={"name": "Acme <Holdings> Corp"} usage_total=246
+RAW medium+cachekey: HTTP 200 (2283 ms) content={"name": "Acme <Holdings> Corp"} usage_total=431
+RAW high+cachekey:   HTTP 200 (2675 ms) content={"name":"Acme <Holdings> Corp"} usage_total=391
+RAW none:            HTTP 200 (2493 ms) content={"name": "Acme <Holdings> Corp"} usage_total=384
+CHAT_JSON (meta_client, reasoning_effort=low + prompt_cache_key):
+  parsed={'name': 'Acme <Holdings> Corp'}
+  usage={'prompt_tokens': 72, 'completion_tokens': 212, 'total_tokens': 284,
+         'cached_tokens': 0, 'reasoning_tokens': 191,
+         'call_id': 'chatcmpl-01a2782c-0ef5-74d1-a911-21625a63c449',
+         'model': 'muse-ember-1.1'}
+
+Findings:
+- reasoning_effort (low/medium/high) and prompt_cache_key are ACCEPTED (no 400);
+  the meta_client strip-and-retry fallback is therefore defensive only.
+- '<' / '>' characters survive strict json_schema round-trips untruncated.
+- Latency on this tiny probe: ~1.4-2.7 s per call.
